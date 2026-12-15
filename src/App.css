@@ -1,0 +1,649 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------------------
+   macOS Tahoe look: the window is transparent over an NSVisualEffectView ("sidebar"
+   material, see tauri.conf.json). The sidebar floats as a glass panel on that material;
+   the content area is a near-opaque surface with glass capsules in the toolbar.
+   ------------------------------------------------------------------------------------ */
+
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+
+  --accent: #0a84ff;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --text: rgba(0, 0, 0, 0.88);
+  --text-secondary: rgba(0, 0, 0, 0.5);
+  --text-tertiary: rgba(0, 0, 0, 0.3);
+  --separator: rgba(0, 0, 0, 0.09);
+
+  --window-tint: rgba(246, 246, 248, 0.35);
+  --content-bg: rgba(255, 255, 255, 0.94);
+  --sidebar-bg: rgba(255, 255, 255, 0.12);
+  --sidebar-border: rgba(0, 0, 0, 0.1);
+  --inspector-bg: rgba(250, 250, 251, 0.96);
+
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-hover: rgba(255, 255, 255, 0.92);
+  --glass-border: rgba(0, 0, 0, 0.07);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.06);
+  --glass-pressed: rgba(0, 0, 0, 0.07);
+
+  --tile-bg: rgba(0, 0, 0, 0.028);
+  --tile-bg-hover: rgba(0, 0, 0, 0.05);
+  --tile-border: rgba(0, 0, 0, 0.075);
+  --row-alt: rgba(0, 0, 0, 0.025);
+  --hover: rgba(0, 0, 0, 0.05);
+  --control: rgba(0, 0, 0, 0.06);
+  --switch-off: rgba(0, 0, 0, 0.13);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #0a84ff;
+    --text: rgba(255, 255, 255, 0.9);
+    --text-secondary: rgba(255, 255, 255, 0.52);
+    --text-tertiary: rgba(255, 255, 255, 0.28);
+    --separator: rgba(255, 255, 255, 0.09);
+
+    --window-tint: rgba(30, 30, 32, 0.25);
+    --content-bg: rgba(33, 33, 35, 0.95);
+    --sidebar-bg: rgba(255, 255, 255, 0.03);
+    --sidebar-border: rgba(0, 0, 0, 0.55);
+    --inspector-bg: rgba(38, 38, 40, 0.96);
+
+    --glass: rgba(58, 58, 62, 0.62);
+    --glass-hover: rgba(72, 72, 76, 0.75);
+    --glass-border: rgba(255, 255, 255, 0.09);
+    --glass-highlight: rgba(255, 255, 255, 0.1);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+    --glass-pressed: rgba(255, 255, 255, 0.12);
+
+    --tile-bg: rgba(255, 255, 255, 0.045);
+    --tile-bg-hover: rgba(255, 255, 255, 0.075);
+    --tile-border: rgba(255, 255, 255, 0.08);
+    --row-alt: rgba(255, 255, 255, 0.03);
+    --hover: rgba(255, 255, 255, 0.06);
+    --control: rgba(255, 255, 255, 0.1);
+    --switch-off: rgba(255, 255, 255, 0.16);
+  }
+}
+
+/* Follow the user's macOS accent color where WebKit exposes it. */
+@supports (color: -apple-system-control-accent) {
+  :root {
+    --accent: -apple-system-control-accent;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Outside Tauri (plain browser dev) there is no native material behind the page. */
+html:not(.is-tauri) body {
+  background: #d9d9de;
+}
+@media (prefers-color-scheme: dark) {
+  html:not(.is-tauri) body {
+    background: #19191b;
+  }
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input[type="text"],
+input[type="search"],
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+@layer components {
+/* ---- Window surfaces ----------------------------------------------------------------- */
+
+.window {
+  background: var(--window-tint);
+}
+
+/* Edge-to-edge source list on the native sidebar material (as in Finder on Tahoe). */
+.sidebar-panel {
+  background: var(--sidebar-bg);
+  box-shadow: inset -0.5px 0 0 var(--sidebar-border);
+}
+
+.content-surface {
+  background: var(--content-bg);
+}
+
+/* Inspector: attached column below the toolbar, separated by a hairline. */
+.inspector-panel {
+  background: var(--inspector-bg);
+  box-shadow: inset 0.5px 0 0 var(--separator);
+}
+
+/* Toolbar "scroll edge effect": content fades and blurs under the floating controls. */
+.toolbar-edge {
+  background: linear-gradient(
+    to bottom,
+    var(--content-bg) 0%,
+    color-mix(in srgb, var(--content-bg) 70%, transparent) 60%,
+    transparent 100%
+  );
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
+/* ---- Glass controls ------------------------------------------------------------------ */
+
+.glass-capsule:focus-within:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), var(--glass-shadow);
+}
+.glass-capsule input:focus-visible {
+  outline: none;
+}
+
+.glass-capsule {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+}
+
+.glass-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 999px;
+  color: var(--text);
+  transition: background-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.glass-button:hover {
+  background: var(--hover);
+}
+.glass-button:active {
+  background: var(--glass-pressed);
+}
+.glass-button[data-on="true"] {
+  background: var(--glass-pressed);
+}
+.glass-button[data-tint="true"] {
+  color: var(--accent);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 40px;
+  border-radius: 999px;
+  color: var(--text);
+  transition: background-color 120ms ease;
+}
+.segment:hover {
+  background: var(--hover);
+}
+.segment[data-on="true"] {
+  background: var(--glass-pressed);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--control);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+.pill:hover {
+  background: color-mix(in srgb, var(--control) 100%, var(--hover));
+}
+.pill[data-on="true"] {
+  background: var(--accent);
+  color: white;
+}
+
+.push-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--control);
+  transition: background-color 120ms ease, opacity 120ms ease;
+  white-space: nowrap;
+}
+.push-button:hover {
+  filter: brightness(1.06);
+}
+.push-button:disabled {
+  opacity: 0.5;
+}
+.push-button.primary {
+  background: var(--accent);
+  color: white;
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 26px;
+  padding: 0 26px 0 12px;
+  border-radius: 999px;
+  background: var(--control)
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M2.5 3.8 5 6.3l2.5-2.5' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/></svg>")
+    no-repeat right 10px center;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  outline: none;
+}
+
+/* ---- Sidebar ------------------------------------------------------------------------- */
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+}
+.sidebar-item .sidebar-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.sidebar-item:hover:not([data-selected="true"]) {
+  background: var(--hover);
+}
+.sidebar-item[data-selected="true"] {
+  background: var(--accent);
+  color: white;
+}
+.sidebar-item[data-selected="true"] .sidebar-icon,
+.sidebar-item[data-selected="true"] .lang-badge {
+  color: white;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.sidebar-item[data-drop="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
+  padding: 0 4px 0 8px;
+  margin-top: 18px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.sidebar-heading:first-child {
+  margin-top: 2px;
+}
+.sidebar-heading button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sidebar-heading button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sidebar-heading button:active {
+  background: var(--glass-pressed);
+}
+
+.lang-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 13px;
+  border-radius: 3px;
+  border: 1px solid var(--text-tertiary);
+  color: var(--text-secondary);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+/* ---- Font tiles ---------------------------------------------------------------------- */
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--tile-bg);
+  border: 1px solid var(--tile-border);
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  overflow: hidden;
+}
+.tile-wrap:hover .tile {
+  background: var(--tile-bg-hover);
+}
+.tile-wrap[data-selected="true"] .tile {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
+  background: var(--accent-soft);
+}
+.tile-name {
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-wrap[data-selected="true"] .tile-name {
+  background: var(--accent);
+  color: white;
+}
+.tile-wrap[data-inactive="true"] .tile-sample {
+  opacity: 0.32;
+}
+.tile-wrap[data-inactive="true"] .tile-name {
+  color: var(--text-secondary);
+}
+.tile-wrap[data-selected="true"][data-inactive="true"] .tile-name {
+  color: white;
+}
+.tile-controls {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.tile-wrap:hover .tile-controls {
+  opacity: 1;
+}
+.tile-wrap:hover .tile-caption {
+  opacity: 0;
+}
+
+.sample {
+  transition: opacity 180ms ease;
+}
+.sample[data-state="loading"],
+.sample[data-state="idle"] {
+  opacity: 0;
+}
+
+/* Cheap virtualization for long lists: skip layout/paint of off-screen items. */
+.cv-auto {
+  content-visibility: auto;
+}
+
+/* ---- Rows / tables ------------------------------------------------------------------- */
+
+.row[data-selected="true"] {
+  background: var(--accent) !important;
+  color: white;
+}
+.row[data-selected="true"] .secondary {
+  color: rgba(255, 255, 255, 0.75);
+}
+.secondary {
+  color: var(--text-secondary);
+}
+.tertiary {
+  color: var(--text-tertiary);
+}
+
+/* ---- Switch -------------------------------------------------------------------------- */
+
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--switch-off);
+  transition: background-color 160ms ease;
+  flex-shrink: 0;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 160ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+.switch[data-on="true"] {
+  background: #30d158;
+}
+.switch[data-on="mixed"] {
+  background: color-mix(in srgb, #30d158 55%, var(--switch-off));
+}
+.switch[data-on="true"]::after {
+  transform: translateX(14px);
+}
+.switch[data-on="mixed"]::after {
+  transform: translateX(7px);
+}
+.switch:disabled {
+  opacity: 0.45;
+}
+
+/* ---- Range slider (macOS style) ----------------------------------------------------- */
+
+input[type="range"].mac-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: default;
+}
+input[type="range"].mac-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--fill, 50%),
+    var(--switch-off) var(--fill, 50%)
+  );
+}
+input[type="range"].mac-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* ---- Misc ---------------------------------------------------------------------------- */
+
+.scroll-area {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.scroll-area::-webkit-scrollbar {
+  width: 10px;
+}
+.scroll-area::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--text-tertiary);
+}
+
+.toast {
+  background: var(--glass);
+  border: 0.5px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  animation: toast-in 220ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1.6px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+/* ---- Sheets & form fields ------------------------------------------------------------ */
+
+@layer components {
+  .sheet {
+    background: var(--inspector-bg, var(--content-bg));
+    border: 0.5px solid var(--glass-border);
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 24px 60px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(40px) saturate(1.8);
+    -webkit-backdrop-filter: blur(40px) saturate(1.8);
+    animation: sheet-in 220ms cubic-bezier(0.3, 0.7, 0.4, 1);
+  }
+
+  .field {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: var(--control);
+    font-size: 13px;
+    outline: none;
+    border: none;
+  }
+  .field:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .round-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--control);
+    color: var(--text);
+    transition: background-color 120ms ease, opacity 120ms ease;
+  }
+  .round-button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .round-button:disabled {
+    opacity: 0.35;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+}
+
+@layer components {
+  .sheet-backdrop {
+    background: rgba(0, 0, 0, 0.18);
+    animation: backdrop-in 180ms ease;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
