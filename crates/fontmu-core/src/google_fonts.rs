@@ -208,22 +208,34 @@ pub fn family_dir_name(family: &str) -> String {
     }
 }
 
-/// Selects which manifest files to install: variable fonts when available (they cover
-/// every static instance), otherwise all static font files.
-fn choose_font_files(refs: &[RawFileRef]) -> Vec<&RawFileRef> {
+/// Which files to install for a family that ships both variable and static fonts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallFormat {
+    /// Variable fonts when available — fewer files covering every weight.
+    #[default]
+    Variable,
+    /// Individual static styles — best for apps without variable font support.
+    Static,
+}
+
+/// Selects which manifest files to install. Google ships variable families with the
+/// variable files at the top level and static instances in `static/`.
+fn choose_font_files(refs: &[RawFileRef], format: InstallFormat) -> Vec<&RawFileRef> {
     let fonts: Vec<&RawFileRef> = refs
         .iter()
         .filter(|r| crate::scanner::is_supported_font_file(Path::new(&r.filename)))
         .collect();
-    let top_level: Vec<&RawFileRef> = fonts
-        .iter()
-        .copied()
-        .filter(|r| !r.filename.contains('/'))
-        .collect();
-    if top_level.is_empty() {
-        fonts
+    let (nested, top_level): (Vec<&RawFileRef>, Vec<&RawFileRef>) =
+        fonts.iter().copied().partition(|r| r.filename.contains('/'));
+    let (preferred, fallback) = match format {
+        InstallFormat::Variable => (top_level, nested),
+        InstallFormat::Static => (nested, top_level),
+    };
+    if preferred.is_empty() {
+        fallback
     } else {
-        top_level
+        preferred
     }
 }
 
@@ -303,7 +315,12 @@ impl GoogleFontsClient {
     /// Downloads a family into `install_root/<Family>/` and returns the font file paths.
     /// Files are written to a staging folder first so a failed download never leaves a
     /// half-installed family behind.
-    pub fn download_family(&self, family: &str, install_root: &Path) -> CoreResult<Vec<PathBuf>> {
+    pub fn download_family(
+        &self,
+        family: &str,
+        install_root: &Path,
+        format: InstallFormat,
+    ) -> CoreResult<Vec<PathBuf>> {
         let agent = agent();
         let raw = agent
             .get(DOWNLOAD_LIST_URL)
@@ -317,7 +334,7 @@ impl GoogleFontsClient {
             .map_err(network_err)?;
         let list: RawDownloadList = serde_json::from_str(strip_xssi_prefix(&raw))?;
 
-        let chosen = choose_font_files(&list.manifest.file_refs);
+        let chosen = choose_font_files(&list.manifest.file_refs, format);
         if chosen.is_empty() {
             return Err(CoreError::NotFound(format!(
                 "No downloadable font files for {family}"
@@ -412,12 +429,17 @@ mod tests {
             r("Inter-VariableFont_opsz,wght.ttf"),
             r("README.txt"),
         ];
-        let chosen = choose_font_files(&refs);
+        let chosen = choose_font_files(&refs, InstallFormat::Variable);
         assert_eq!(chosen.len(), 1);
         assert_eq!(chosen[0].filename, "Inter-VariableFont_opsz,wght.ttf");
+        let statics_first = choose_font_files(&refs, InstallFormat::Static);
+        assert_eq!(statics_first.len(), 1);
+        assert_eq!(statics_first[0].filename, "static/Inter-Bold.ttf");
 
         let statics = vec![r("static/A-Regular.ttf"), r("static/A-Bold.ttf")];
-        assert_eq!(choose_font_files(&statics).len(), 2);
+        assert_eq!(choose_font_files(&statics, InstallFormat::Variable).len(), 2);
+        let variable_only = vec![r("Foo-VariableFont_wght.ttf")];
+        assert_eq!(choose_font_files(&variable_only, InstallFormat::Static).len(), 1);
     }
 
     #[test]

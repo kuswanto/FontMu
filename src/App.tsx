@@ -12,6 +12,10 @@ import {
   getGoogleFonts,
   installGoogleFont,
   isTauri,
+  CATALOG_CHANGED,
+  LIBRARY_CHANGED,
+  OPEN_SETTINGS,
+  openSettingsWindow,
   loadLibrary,
   removeFontsFromCollection,
   removeWatchedFolder,
@@ -24,11 +28,11 @@ import type { Collection, Font, GoogleFontEntry, LibrarySnapshot, SmartCollectio
 import { smartMatches } from "./lib/smart";
 import { SmartCollectionSheet } from "./components/SmartCollectionSheet";
 import { groupFamilies, type Family } from "./lib/families";
-import { preferredLanguages } from "./lib/languages";
 import { popupMenu, type MenuSpec } from "./lib/menu";
 import { GOOGLE_CATEGORIES, googleSpecimenUrl } from "./lib/googleFonts";
 import { SMART_COLLECTIONS, folderName, sectionKey, type Section } from "./lib/sections";
-import { usePref } from "./hooks/usePref";
+import { PREFS, usePref, useSetting } from "./hooks/usePref";
+import { useAppearance } from "./lib/appearance";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar, type ViewMode } from "./components/Toolbar";
 import { FontGrid, FontList, FontStrips, type LibraryViewProps } from "./components/LibraryViews";
@@ -58,6 +62,17 @@ const EMPTY_SNAPSHOT: LibrarySnapshot = {
   },
 };
 
+const KNOWN_SECTION_KINDS = new Set<string>([
+  "all",
+  "mine",
+  "google",
+  "google-installed",
+  "collection",
+  "smart",
+  "smart-custom",
+  "folder",
+]);
+
 const DEFAULT_GOOGLE_FILTERS: GoogleFilters = {
   category: "",
   subset: "",
@@ -80,15 +95,21 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [scanning, setScanning] = useState(false);
 
-  const [section, setSectionRaw] = usePref<Section>("section", { kind: "all" });
+  const [storedSection, setSectionRaw] = usePref<Section>("section", { kind: "all" });
+  // A section saved by an older version (e.g. the removed "language" kind) falls back.
+  const section: Section = KNOWN_SECTION_KINDS.has(storedSection?.kind)
+    ? storedSection
+    : { kind: "all" };
   const [viewMode, setViewMode] = usePref<ViewMode>("viewMode", "grid");
   const [size, setSize] = usePref("size", 25);
   const [sidebarOpen, setSidebarOpen] = usePref("sidebarOpen", true);
   const [inspectorOpen, setInspectorOpen] = usePref("inspectorOpen", false);
-  const [previewText, setPreviewText] = usePref(
-    "previewText",
-    "The quick brown fox jumps over the lazy dog",
-  );
+  const [previewText, setPreviewText] = useSetting(PREFS.previewText);
+  const [rescanOnLaunch] = useSetting(PREFS.rescanOnLaunch);
+  const [showSystemFonts] = useSetting(PREFS.showSystemFonts);
+  const [confirmBulkDeactivate] = useSetting(PREFS.confirmBulkDeactivate);
+  const [installFormat] = useSetting(PREFS.googleInstallFormat);
+  useAppearance();
   const [statusFilter, setStatusFilter] = usePref<StatusFilter>("statusFilter", "all");
   const [variableOnly, setVariableOnly] = usePref("variableOnly", false);
   const [monoOnly, setMonoOnly] = usePref("monoOnly", false);
@@ -117,7 +138,6 @@ export default function App() {
   const { toasts, toast, dismiss } = useToasts();
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const languages = useMemo(preferredLanguages, []);
 
   const isGoogle = section.kind === "google";
 
@@ -152,9 +172,35 @@ export default function App() {
       .catch((e) => toast(`Couldn’t open library: ${errorText(e)}`, "error"))
       .finally(() => {
         setLoaded(true);
-        void rescan();
+        if (rescanOnLaunch) void rescan();
       });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Events from the Settings window and the app menu.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    const stops: Promise<() => void>[] = [];
+    void import("@tauri-apps/api/event").then(({ listen }) => {
+      if (cancelled) return;
+      stops.push(listen<LibrarySnapshot>(LIBRARY_CHANGED, (e) => setSnapshot(e.payload)));
+      stops.push(
+        listen(CATALOG_CHANGED, () =>
+          getGoogleFonts()
+            .then((c) => {
+              setCatalog(c.entries);
+              setCatalogStale(c.is_stale);
+            })
+            .catch(() => {}),
+        ),
+      );
+      stops.push(listen(OPEN_SETTINGS, () => void openSettingsWindow()));
+    });
+    return () => {
+      cancelled = true;
+      stops.forEach((p) => void p.then((stop) => stop()));
+    };
+  }, []);
 
   const [catalogStale, setCatalogStale] = useState(true);
 
@@ -216,14 +262,13 @@ export default function App() {
     const fonts = snapshot.fonts;
     switch (section.kind) {
       case "all":
+        return showSystemFonts ? fonts : fonts.filter((f) => f.source !== "system");
       case "google":
         return fonts;
       case "mine":
         return fonts.filter((f) => f.source !== "system");
       case "google-installed":
         return fonts.filter((f) => f.source === "google_fonts");
-      case "language":
-        return fonts.filter((f) => f.scripts.includes(section.script));
       case "collection": {
         const ids = new Set(snapshot.collections.find((c) => c.id === section.id)?.font_ids);
         return fonts.filter((f) => ids.has(f.id));
@@ -249,7 +294,7 @@ export default function App() {
         return fonts.filter((f) => f.path.startsWith(prefix));
       }
     }
-  }, [snapshot.fonts, snapshot.collections, snapshot.smart_collections, section]);
+  }, [snapshot.fonts, snapshot.collections, snapshot.smart_collections, section, showSystemFonts]);
 
   const visibleFamilies = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -325,6 +370,13 @@ export default function App() {
         return;
       }
       const target = active ?? !editable.every((f) => f.status === "active");
+      if (!target && confirmBulkDeactivate && editable.length > 20) {
+        const ok = await ask(
+          `Deactivate ${editable.length} font families?\n\nApps won’t be able to use them until you activate them again.`,
+          { title: "Deactivate Fonts", kind: "warning", okLabel: "Deactivate" },
+        );
+        if (!ok) return;
+      }
       const ids = editable.flatMap((f) => f.fonts.map((font) => font.id));
       try {
         const report = await setFontsActive(ids, target);
@@ -426,7 +478,7 @@ export default function App() {
   const install = async (family: string) => {
     setInstalling((prev) => new Set(prev).add(family));
     try {
-      const result = await installGoogleFont(family);
+      const result = await installGoogleFont(family, installFormat);
       setSnapshot(result.snapshot);
       setCatalog((prev) =>
         prev.map((e) => (e.family === family ? { ...e, is_installed: true, in_library: true } : e)),
@@ -845,9 +897,6 @@ export default function App() {
     case "google-installed":
       title = "Installed from Google Fonts";
       break;
-    case "language":
-      title = section.name;
-      break;
     case "collection":
       title = currentCollection?.name ?? "Collection";
       break;
@@ -950,7 +999,6 @@ export default function App() {
             onCreateSmartCollection={newSmartCollection}
             onSmartCollectionMenu={onSmartCollectionMenu}
             folders={snapshot.watched_folders}
-            languages={languages}
             summary={snapshot.summary}
             scanning={scanning}
             googleInstalledCount={new Set(

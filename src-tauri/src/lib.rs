@@ -1,13 +1,32 @@
 pub mod commands;
 
 use commands::*;
-use tauri::Manager;
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
+use tauri::{Emitter, Manager};
+
+/// The default macOS menu bar plus "Settings…" (⌘,) in the app menu.
+fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+        // After "About FontMu" and its separator.
+        app_menu.insert(&settings, 2)?;
+        app_menu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
+    }
+    Ok(menu)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .menu(build_menu)
+        .on_menu_event(|app, event| {
+            if event.id() == "settings" {
+                let _ = app.emit_to("main", "fontmu://open-settings", ());
+            }
+        })
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let library = fontmu_core::Library::open(&data_dir)?;

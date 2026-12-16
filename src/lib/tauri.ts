@@ -129,12 +129,52 @@ export async function getGoogleFonts(
   });
 }
 
-export async function installGoogleFont(family: string): Promise<InstallResult> {
-  return invoke("install_google_font", { family });
+export async function installGoogleFont(
+  family: string,
+  format: "variable" | "static" = "variable",
+): Promise<InstallResult> {
+  return invoke("install_google_font", { family, format });
 }
 
 export async function uninstallGoogleFont(
   family: string,
 ): Promise<LibrarySnapshot> {
   return invoke("uninstall_google_font", { family });
+}
+
+// ---- Windows & cross-window events ------------------------------------------------------
+
+/** Emitted by any window that changed the library (folders, rescans). */
+export const LIBRARY_CHANGED = "fontmu://library-changed";
+/** Emitted after the Google Fonts catalog was refreshed. */
+export const CATALOG_CHANGED = "fontmu://catalog-changed";
+/** Emitted by the app menu's "Settings…" item. */
+export const OPEN_SETTINGS = "fontmu://open-settings";
+
+export async function notifyLibraryChanged(snapshot: LibrarySnapshot): Promise<void> {
+  if (!isTauri()) return;
+  const { emit } = await import("@tauri-apps/api/event");
+  await emit(LIBRARY_CHANGED, snapshot);
+}
+
+/** Opens the Settings window, or focuses it if it is already open. */
+export async function openSettingsWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const existing = await WebviewWindow.getByLabel("settings");
+  if (existing) {
+    await existing.setFocus();
+    return;
+  }
+  new WebviewWindow("settings", {
+    url: "index.html?window=settings",
+    title: "General",
+    width: 640,
+    height: 560,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    center: true,
+    focus: true,
+  });
 }

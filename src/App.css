@@ -309,8 +309,7 @@ textarea {
   background: var(--accent);
   color: white;
 }
-.sidebar-item[data-selected="true"] .sidebar-icon,
-.sidebar-item[data-selected="true"] .lang-badge {
+.sidebar-item[data-selected="true"] .sidebar-icon {
   color: white;
   border-color: rgba(255, 255, 255, 0.7);
 }
@@ -352,21 +351,6 @@ textarea {
   background: var(--glass-pressed);
 }
 
-.lang-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 13px;
-  border-radius: 3px;
-  border: 1px solid var(--text-tertiary);
-  color: var(--text-secondary);
-  font-size: 7.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  flex-shrink: 0;
-}
-
 /* ---- Font tiles ---------------------------------------------------------------------- */
 
 .tile {
@@ -386,7 +370,9 @@ textarea {
 }
 .tile-wrap[data-selected="true"] .tile {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--accent);
+  /* Inset: the tile sits flush with the top of its content-visibility
+     container, which clips anything painted outside it. */
+  box-shadow: inset 0 0 0 1.5px var(--accent);
   background: var(--accent-soft);
 }
 .tile-name {
@@ -645,5 +631,80 @@ input[type="range"].mac-range::-webkit-slider-thumb {
 @keyframes backdrop-in {
   from {
     opacity: 0;
+  }
+}
+
+/* ---- Settings window ----------------------------------------------------------------- */
+
+@layer components {
+  html.settings-window body {
+    background: #ececee;
+  }
+  @media (prefers-color-scheme: dark) {
+    html.settings-window body {
+      background: #1e1e20;
+    }
+  }
+
+  .settings-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 78px;
+    padding: 6px 10px 5px;
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .settings-tab:hover {
+    background: var(--hover);
+  }
+  .settings-tab[data-on="true"] {
+    background: var(--glass-pressed);
+    color: var(--accent);
+  }
+
+  .settings-group {
+    border-radius: 12px;
+    background: var(--tile-bg);
+    border: 0.5px solid var(--tile-border);
+    overflow: hidden;
+  }
+  @media (prefers-color-scheme: light) {
+    .settings-group {
+      background: rgba(255, 255, 255, 0.85);
+    }
+  }
+  .settings-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+  .settings-row + .settings-row {
+    box-shadow: inset 0 0.5px 0 var(--separator);
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--control);
+  }
+  .segmented button {
+    height: 22px;
+    padding: 0 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: background-color 120ms ease;
+  }
+  .segmented button[data-on="true"] {
+    background: var(--glass-hover);
+    box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.2);
+    font-weight: 500;
   }
 }

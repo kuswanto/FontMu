@@ -5,7 +5,6 @@ export type Section =
   | { kind: "mine" }
   | { kind: "google" }
   | { kind: "google-installed" }
-  | { kind: "language"; code: string; script: string; name: string }
   | { kind: "collection"; id: string }
   | { kind: "smart"; id: SmartId }
   | { kind: "smart-custom"; id: string }
@@ -20,8 +19,6 @@ export const SMART_COLLECTIONS: { id: SmartId; label: string }[] = [
 
 export function sectionKey(s: Section): string {
   switch (s.kind) {
-    case "language":
-      return `language:${s.code}`;
     case "collection":
       return `collection:${s.id}`;
     case "smart":

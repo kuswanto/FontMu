@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Collection, LibrarySummary, SmartCollection } from "../types/font";
-import type { PreferredLanguage } from "../lib/languages";
 import {
   FONT_DRAG_TYPE,
   SMART_COLLECTIONS,
@@ -28,7 +27,6 @@ interface SidebarProps {
   onCreateSmartCollection: () => void;
   onSmartCollectionMenu: (collection: SmartCollection) => void;
   folders: string[];
-  languages: PreferredLanguage[];
   summary: LibrarySummary;
   scanning: boolean;
   googleInstalledCount: number;
@@ -88,15 +86,6 @@ export function Sidebar(props: SidebarProps) {
           "Installed",
           <IconDownload />,
           props.googleInstalledCount ? { badge: props.googleInstalledCount } : {},
-        )}
-
-        {props.languages.length > 0 && <Heading>Languages</Heading>}
-        {props.languages.map((lang) =>
-          item(
-            { kind: "language", code: lang.code, script: lang.script, name: lang.name },
-            lang.name,
-            <span className="lang-badge">{lang.code.toUpperCase().slice(0, 2)}</span>,
-          ),
         )}
 
         <Heading action={{ label: "New Collection", onClick: props.onCreateCollection }}>

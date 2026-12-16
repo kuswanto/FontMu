@@ -280,13 +280,19 @@ pub struct InstallResult {
 }
 
 #[tauri::command]
-pub async fn install_google_font(app: AppHandle, family: String) -> CmdResult<InstallResult> {
+pub async fn install_google_font(
+    app: AppHandle,
+    family: String,
+    format: Option<fontmu_core::google_fonts::InstallFormat>,
+) -> CmdResult<InstallResult> {
     blocking(app, move |state| {
         let (client, dir) = {
             let library = state.lock()?;
             (library.google_fonts_client(), library.google_fonts_dir())
         };
-        let paths = client.download_family(&family, &dir).map_err(err)?; // No lock held.
+        let paths = client
+            .download_family(&family, &dir, format.unwrap_or_default())
+            .map_err(err)?; // No lock held.
         let mut library = state.lock()?;
         let failures = library.finish_google_install(&paths).map_err(err)?;
         Ok(InstallResult {

@@ -236,7 +236,6 @@ function GoogleTile({ entry, tile, selected, installing, onInstall, handlers }: 
   const [ref, inView] = useInView<HTMLDivElement>();
   const sample = googleSample(entry);
   const { state, fontFamily } = useGoogleFont(entry, inView, { mode: "subset", text: sample });
-  const variants = entry.axes.length > 0 ? "Variable" : stylesLabel(entry.variants.length);
   return (
     <div
       ref={ref}
@@ -268,7 +267,9 @@ function GoogleTile({ entry, tile, selected, installing, onInstall, handlers }: 
             </div>
           )}
         </div>
-        <div className="absolute inset-x-0 bottom-2 text-center text-[11px] secondary">{variants}</div>
+        <div className="absolute inset-x-0 bottom-2 text-center text-[11px] secondary">
+          {stylesLabel(entry.variants.length)}
+        </div>
       </div>
       <div className="tile-name">{entry.family}</div>
     </div>
@@ -293,7 +294,8 @@ function GoogleStrip({ entry, selected, installing, onInstall, size, previewText
       <div className="flex items-center gap-2 text-[12px]">
         <span className="font-semibold">{entry.family}</span>
         <span className="secondary">
-          {entry.category} · {entry.axes.length ? "Variable" : stylesLabel(entry.variants.length)}
+          {entry.category} · {stylesLabel(entry.variants.length)}
+          {entry.axes.length > 0 && " · Variable"}
           {entry.designers.length > 0 && ` · ${entry.designers.join(", ")}`}
         </span>
         <span className="flex-1" />
@@ -354,7 +356,7 @@ function GoogleRow({ entry, striped, selected, installing, onInstall, handlers }
         <span className="truncate">{entry.family}</span>
       </span>
       <span className="truncate secondary">{entry.category}</span>
-      <span className="secondary">{entry.axes.length ? "Variable" : entry.variants.length}</span>
+      <span className="secondary tabular-nums">{entry.variants.length}</span>
       <span className="truncate secondary">{entry.subsets.map(subsetLabel).join(", ")}</span>
       <span className="flex justify-end">
         <InstallButton entry={entry} installing={installing} onInstall={onInstall} />

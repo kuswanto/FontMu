@@ -53,9 +53,7 @@ function AxisSliders({
         return (
           <label key={axis.tag} className="block text-[11px]">
             <span className="flex justify-between">
-              <span>
-                {axis.name} <span className="tertiary">{axis.tag}</span>
-              </span>
+              <span>{axis.name}</span>
               <span className="tabular-nums secondary">{Math.round(value * 10) / 10}</span>
             </span>
             <input
@@ -259,7 +257,8 @@ export function GoogleInspector({
     <Panel>
       <h2 className="text-[17px] font-bold select-text">{entry.family}</h2>
       <div className="text-[11px] secondary">
-        {entry.category} · {variable ? "Variable" : stylesLabel(entry.variants.length)}
+        {entry.category} · {stylesLabel(entry.variants.length)}
+        {variable && " · Variable"}
       </div>
 
       <div className="mt-3 flex gap-2">
