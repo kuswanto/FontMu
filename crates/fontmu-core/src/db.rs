@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 pub struct LibraryDb {
     conn: Connection,
@@ -62,6 +62,19 @@ impl LibraryDb {
                 COMMIT;
                 ",
             )?;
+        }
+        if version < 3 {
+            // Security-scoped bookmark so a sandboxed build can reopen the folder after
+            // relaunch (the sandbox only grants access to user-picked folders per session).
+            let has_column = self
+                .conn
+                .prepare("SELECT 1 FROM pragma_table_info('watched_folders') WHERE name = 'bookmark'")?
+                .exists([])?;
+            if !has_column {
+                self.conn
+                    .execute_batch("ALTER TABLE watched_folders ADD COLUMN bookmark BLOB;")?;
+            }
+            self.conn.execute_batch("PRAGMA user_version = 3;")?;
         }
         Ok(())
     }
@@ -407,6 +420,28 @@ impl LibraryDb {
         Ok(())
     }
 
+    /// Watched folders with their saved security-scoped bookmark, if any.
+    pub fn watched_folder_bookmarks(&self) -> CoreResult<Vec<(PathBuf, Option<Vec<u8>>)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, bookmark FROM watched_folders ORDER BY added_at, path")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<Vec<u8>>>(1)?))
+        })?;
+        Ok(rows
+            .filter_map(Result::ok)
+            .map(|(p, b)| (PathBuf::from(p), b))
+            .collect())
+    }
+
+    pub fn set_watched_folder_bookmark(&self, path: &Path, bookmark: &[u8]) -> CoreResult<()> {
+        self.conn.execute(
+            "UPDATE watched_folders SET bookmark = ?2 WHERE path = ?1",
+            rusqlite::params![path.to_string_lossy(), bookmark],
+        )?;
+        Ok(())
+    }
+
     pub fn remove_watched_folder(&self, path: &Path) -> CoreResult<()> {
         self.conn.execute(
             "DELETE FROM watched_folders WHERE path = ?1",
@@ -548,6 +583,11 @@ mod tests {
         db.add_watched_folder(Path::new("/fonts")).unwrap();
         db.add_watched_folder(Path::new("/fonts")).unwrap();
         assert_eq!(db.watched_folders().unwrap(), vec![PathBuf::from("/fonts")]);
+        db.set_watched_folder_bookmark(Path::new("/fonts"), b"bm").unwrap();
+        assert_eq!(
+            db.watched_folder_bookmarks().unwrap(),
+            vec![(PathBuf::from("/fonts"), Some(b"bm".to_vec()))]
+        );
         db.remove_watched_folder(Path::new("/fonts")).unwrap();
         assert!(db.watched_folders().unwrap().is_empty());
 

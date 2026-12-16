@@ -22,3 +22,10 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 memmap2 = "0.9"
 ureq = "3"
 core-foundation = "0.10"
+libc = "0.2"
+
+# Xcode's `strip` on macOS 27 corrupts the proc-macro dylibs cargo strips in release builds
+# ("mis-aligned LINKEDIT string pool", then "can't find crate for `serde_derive`"). Build
+# scripts and proc-macros only run at build time, so leaving them unstripped costs nothing.
+[profile.release.build-override]
+strip = false

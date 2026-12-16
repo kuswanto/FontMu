@@ -10,6 +10,7 @@
 //! - A high-level `Library` service tying these together (`library`)
 
 pub mod activation;
+pub mod bookmarks;
 pub mod collections;
 pub mod db;
 pub mod error;

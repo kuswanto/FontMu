@@ -2,6 +2,7 @@
 //! Google Fonts installs, backed by SQLite. Shared by FontMu and FontMu Pro.
 
 use crate::activation::{default_activator, ActivationScope, FontActivator};
+use crate::bookmarks;
 use crate::db::LibraryDb;
 use crate::error::{CoreError, CoreResult};
 use crate::google_fonts::{family_dir_name, GoogleFontEntry, GoogleFontsClient};
@@ -37,6 +38,8 @@ pub struct Library {
     data_dir: PathBuf,
     files: HashMap<PathBuf, ScannedFile>,
     fonts: Vec<Font>,
+    /// Open security-scoped access to watched folders (needed in the App Sandbox).
+    folder_access: HashMap<PathBuf, bookmarks::ScopedAccess>,
 }
 
 impl Library {
@@ -59,7 +62,9 @@ impl Library {
             data_dir,
             files,
             fonts: Vec::new(),
+            folder_access: HashMap::new(),
         };
+        library.restore_folder_access()?;
         library.rebuild_fonts()?;
         Ok(library)
     }
@@ -307,11 +312,34 @@ impl Library {
                 path.display()
             )));
         }
-        self.db.add_watched_folder(path)
+        self.db.add_watched_folder(path)?;
+        // The open panel granted access for this session; the bookmark keeps it after
+        // relaunch in sandboxed builds.
+        if let Some(bookmark) = bookmarks::create(path) {
+            self.db.set_watched_folder_bookmark(path, &bookmark)?;
+        }
+        Ok(())
+    }
+
+    /// Reopens watched folders from their saved bookmarks. Folders without one (added
+    /// before bookmarks existed, or on non-macOS platforms) are left as they are.
+    fn restore_folder_access(&mut self) -> CoreResult<()> {
+        for (path, bookmark) in self.db.watched_folder_bookmarks()? {
+            let Some(bookmark) = bookmark else { continue };
+            let Some(resolved) = bookmarks::resolve(&bookmark) else { continue };
+            if resolved.stale {
+                if let Some(fresh) = bookmarks::create(&resolved.path) {
+                    self.db.set_watched_folder_bookmark(&path, &fresh)?;
+                }
+            }
+            self.folder_access.insert(path, resolved.access);
+        }
+        Ok(())
     }
 
     pub fn remove_watched_folder(&mut self, path: &Path) -> CoreResult<()> {
         self.db.remove_watched_folder(path)?;
+        self.folder_access.remove(path);
         let covered_elsewhere = default_font_directories()
             .iter()
             .any(|(root, _)| path.starts_with(root));

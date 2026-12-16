@@ -7,6 +7,7 @@ import {
   sectionKey,
   type Section,
 } from "../lib/sections";
+import { useExtensions } from "../lib/extensions";
 import {
   IconCollection,
   IconDownload,
@@ -43,6 +44,7 @@ interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   const { section, onSelect } = props;
   const selectedKey = sectionKey(section);
+  const extensions = useExtensions();
 
   const item = (
     target: Section,
@@ -87,6 +89,13 @@ export function Sidebar(props: SidebarProps) {
           <IconDownload />,
           props.googleInstalledCount ? { badge: props.googleInstalledCount } : {},
         )}
+
+        {extensions.sidebarItems?.length ? (
+          <>
+            {extensions.sidebarHeading && <Heading>{extensions.sidebarHeading}</Heading>}
+            {extensions.sidebarItems.map((x) => item({ kind: "ext", id: x.id }, x.label, x.icon))}
+          </>
+        ) : null}
 
         <Heading action={{ label: "New Collection", onClick: props.onCreateCollection }}>
           Collections

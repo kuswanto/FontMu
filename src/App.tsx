@@ -44,6 +44,7 @@ import {
   SelectionInspector,
 } from "./components/Inspector";
 import { Toasts, useToasts } from "./components/Toasts";
+import { useExtensions } from "./lib/extensions";
 
 type StatusFilter = "all" | "active" | "inactive";
 
@@ -71,6 +72,7 @@ const KNOWN_SECTION_KINDS = new Set<string>([
   "smart",
   "smart-custom",
   "folder",
+  "ext",
 ]);
 
 const DEFAULT_GOOGLE_FILTERS: GoogleFilters = {
@@ -140,6 +142,9 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const isGoogle = section.kind === "google";
+  const extensions = useExtensions();
+  const extView =
+    section.kind === "ext" ? extensions.sidebarItems?.find((x) => x.id === section.id) : undefined;
 
   const setSection = useCallback(
     (next: Section) => {
@@ -252,7 +257,10 @@ export default function App() {
     if (section.kind === "folder" && !snapshot.watched_folders.includes(section.path)) {
       setSection({ kind: "all" });
     }
-  }, [loaded, section, snapshot.collections, snapshot.smart_collections, snapshot.watched_folders, setSection]);
+    if (section.kind === "ext" && !extView) {
+      setSection({ kind: "all" });
+    }
+  }, [loaded, section, snapshot.collections, snapshot.smart_collections, snapshot.watched_folders, setSection, extView]);
 
   // ---- Derived data --------------------------------------------------------------------
   const allFamilies = useMemo(() => groupFamilies(snapshot.fonts), [snapshot.fonts]);
@@ -293,6 +301,8 @@ export default function App() {
         const prefix = section.path.replace(/\/+$/, "") + "/";
         return fonts.filter((f) => f.path.startsWith(prefix));
       }
+      case "ext":
+        return [];
     }
   }, [snapshot.fonts, snapshot.collections, snapshot.smart_collections, section, showSystemFonts]);
 
@@ -910,6 +920,10 @@ export default function App() {
       title = folderName(section.path);
       subtitle = `${subtitle} · ${section.path}`;
       break;
+    case "ext":
+      title = extView?.label ?? "";
+      subtitle = extView?.subtitle ?? "";
+      break;
   }
 
   // ---- Render --------------------------------------------------------------------------
@@ -1051,7 +1065,11 @@ export default function App() {
         >
           {/* Spacer under the floating toolbar (padding would offset sticky headers in WebKit). */}
           <div className="h-[64px]" aria-hidden />
-          {isGoogle ? (
+          {extView ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              {extView.render({ snapshot, setSnapshot, toast })}
+            </div>
+          ) : isGoogle ? (
             <GoogleFontsView
               entries={visibleGoogle}
               totalCount={catalog.length}

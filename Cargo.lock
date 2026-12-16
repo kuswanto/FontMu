@@ -998,6 +998,7 @@ name = "fontmu-core"
 version = "0.1.0"
 dependencies = [
  "core-foundation",
+ "libc",
  "memmap2",
  "rusqlite",
  "serde",

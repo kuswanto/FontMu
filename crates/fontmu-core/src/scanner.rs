@@ -28,9 +28,8 @@ pub const SCANNER_VERSION: i64 = 5;
 pub fn default_font_directories() -> Vec<(PathBuf, FontSource)> {
     let mut dirs = Vec::new();
 
-    if let Some(home) = std::env::var_os("HOME") {
-        let user_fonts = PathBuf::from(home).join("Library/Fonts");
-        dirs.push((user_fonts, FontSource::Local));
+    if let Some(home) = user_home_dir() {
+        dirs.push((home.join("Library/Fonts"), FontSource::Local));
     }
 
     #[cfg(target_os = "macos")]
@@ -40,6 +39,29 @@ pub fn default_font_directories() -> Vec<(PathBuf, FontSource)> {
     }
 
     dirs
+}
+
+/// The user's real home folder. Inside the App Sandbox `$HOME` points at the app's
+/// container, so it is read from the password database instead, with `$HOME` as fallback.
+pub fn user_home_dir() -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::ffi::CStr;
+        use std::os::unix::ffi::OsStrExt;
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut buf = vec![0 as libc::c_char; 4096];
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        let rc = unsafe {
+            libc::getpwuid_r(libc::getuid(), &mut pwd, buf.as_mut_ptr(), buf.len(), &mut result)
+        };
+        if rc == 0 && !result.is_null() && !pwd.pw_dir.is_null() {
+            let dir = unsafe { CStr::from_ptr(pwd.pw_dir) };
+            if !dir.to_bytes().is_empty() {
+                return Some(PathBuf::from(std::ffi::OsStr::from_bytes(dir.to_bytes())));
+            }
+        }
+    }
+    std::env::var_os("HOME").map(PathBuf::from)
 }
 
 /// File identity used to decide whether cached metadata is still valid.

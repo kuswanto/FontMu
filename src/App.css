@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Relative to this file, so FontMu Pro (which builds this UI from ../fontmu/src) gets every class too. */
+@source ".";
 
 /* ---------------------------------------------------------------------------------------
    macOS Tahoe look: the window is transparent over an NSVisualEffectView ("sidebar"

@@ -47,6 +47,19 @@ fontmu/
 
 Data lives in `~/Library/Application Support/app.fontmu.desktop/` (`library.sqlite`, the Google Fonts catalog cache, and installed Google Fonts).
 
+### Sandbox-ready
+
+The same code runs inside the Mac App Store sandbox: Core Text activation works there, the
+user's real `~/Library/Fonts` is found through the password database (inside the sandbox
+`$HOME` is the app's container), and watched folders keep a security-scoped bookmark so they
+stay readable after relaunch.
+
+### Extending
+
+The App Store edition (private `fontmu-pro` repo) builds this app and adds features through
+two seams: `fontmu_app_lib::{builder, setup, invoke_handler}` in Rust, and
+`FontMuExtensions` (`src/lib/extensions.ts`) for extra sidebar views and settings tabs.
+
 ## Development
 
 ```bash

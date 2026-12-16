@@ -20,10 +20,11 @@ import { PREFS, useSetting } from "../hooks/usePref";
 import type { LibrarySnapshot } from "../types/font";
 import { IconDownload, IconFolder, IconGear, IconGlobe, IconGrid } from "./Icons";
 import { Switch } from "./Switch";
+import { useExtensions } from "../lib/extensions";
 
-type Tab = "general" | "library" | "google";
+type Tab = string;
 
-const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
+const BUILT_IN_TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: "general", label: "General", icon: <IconGear size={22} /> },
   { id: "library", label: "Library", icon: <IconGrid size={22} /> },
   { id: "google", label: "Google Fonts", icon: <IconGlobe size={22} /> },
@@ -36,13 +37,17 @@ function errorText(e: unknown): string {
 export function SettingsWindow() {
   const [tab, setTab] = useState<Tab>("general");
   useAppearance();
+  const extensions = useExtensions();
+  const extraTabs = extensions.settingsTabs ?? [];
+  const TABS = [...BUILT_IN_TABS, ...extraTabs];
+  const extraTab = extraTabs.find((t) => t.id === tab);
 
   useEffect(() => {
     document.documentElement.classList.add("is-tauri", "settings-window");
     if (isTauri()) {
-      void getCurrentWindow().setTitle(TABS.find((t) => t.id === tab)!.label);
+      void getCurrentWindow().setTitle(TABS.find((t) => t.id === tab)?.label ?? "Settings");
     }
-  }, [tab]);
+  }, [tab, TABS]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -76,6 +81,7 @@ export function SettingsWindow() {
         {tab === "general" && <GeneralPane />}
         {tab === "library" && <LibraryPane />}
         {tab === "google" && <GooglePane />}
+        {extraTab?.render()}
       </div>
     </div>
   );
@@ -83,7 +89,7 @@ export function SettingsWindow() {
 
 // ---- Layout primitives --------------------------------------------------------------------
 
-function Group({ title, children, footer }: { title?: string; children: ReactNode; footer?: ReactNode }) {
+export function Group({ title, children, footer }: { title?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <section className="mb-5">
       {title && <h2 className="mb-1.5 px-1 text-[12px] font-semibold secondary">{title}</h2>}
@@ -93,7 +99,7 @@ function Group({ title, children, footer }: { title?: string; children: ReactNod
   );
 }
 
-function Row({ label, detail, children }: { label: string; detail?: ReactNode; children: ReactNode }) {
+export function Row({ label, detail, children }: { label: string; detail?: ReactNode; children: ReactNode }) {
   return (
     <div className="settings-row">
       <div className="min-w-0 flex-1">
