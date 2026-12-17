@@ -6,7 +6,7 @@ FontMu is a modern, lightweight macOS font manager built with **Tauri v2**, **Ru
 
 ## Features (Open Source Edition)
 
-- **Library scanner** — Indexes `~/Library/Fonts`, `/Library/Fonts`, `/System/Library/Fonts`, watched folders, and fonts registered by other apps (Adobe Fonts, other font managers, on-demand system fonts). Reads every face of `.ttc`/`.otc` collections; uses Core Text for `.woff`, `.woff2` and `.dfont`. Scans are parallel, memory-mapped and incremental (unchanged files come from a SQLite cache).
+- **Library scanner** — Indexes `~/Library/Fonts`, `/Library/Fonts`, `/System/Library/Fonts` and fonts registered by other apps (Adobe Fonts, other font managers, on-demand system fonts). Reads every face of `.ttc`/`.otc` collections; uses Core Text for `.woff`, `.woff2` and `.dfont`. Scans are parallel, memory-mapped and incremental (unchanged files come from a SQLite cache).
 - **Real activation & deactivation** — Core Text `CTFontManagerEnableFontDescriptors` toggles fonts system-wide without moving files; fonts outside the standard folders are registered with `CTFontManagerRegisterFontsForURL`. State is read back from `CTFontManagerCopyAvailableFontURLs`, so FontMu always shows what apps actually see. System fonts are protected.
 - **Google Fonts** — Browse the full catalog (~2,000 families, no API key) with search, category, language and variable filters, live previews, one-click install (variable files preferred) and removal. The catalog is cached for offline use.
 - **Collections** — Font Book–style sidebar with manual collections (drag fonts onto them, rename inline, bulk activate/deactivate), smart collections (Active, Inactive, Variable, Fixed Width) and your preferred languages. (Watched folders are a FontMu Pro feature.)
