@@ -6,7 +6,7 @@ import { IconCheck, IconExternal, IconLock } from "./Icons";
 export const PRO_URL = "https://fontmu.wanto.work/pro.html";
 
 const PRO_FEATURES = [
-  ["Watched Folders", "Keep project and client font folders in your library, in sync as files change."],
+  ["Watched Folders", "Add project and client font folders to your library. New and removed fonts show up each time FontMu rescans."],
   ["Web Export", "Ready-to-paste @font-face CSS and Tailwind config for any family."],
   ["Smart Rules", "Preview and apply bulk deactivation, like “keep only this project’s fonts”."],
   ["Client Reports", "Export a CSV of fonts and their licenses for handoff."],
