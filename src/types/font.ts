@@ -122,5 +122,8 @@ export interface GoogleFontEntry {
   primary_script: string;
   is_noto: boolean;
   is_installed: boolean;
+  /** Installed only by the other FontMu app (free or App Store), so it can be turned off
+   *  here but not deleted. */
+  installed_elsewhere: boolean;
   in_library: boolean;
 }

@@ -14,7 +14,7 @@
     "dialog:allow-ask",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://fonts.google.com/*" }]
+      "allow": [{ "url": "https://fonts.google.com/*" }, { "url": "https://fontmu.wanto.work/*" }]
     },
     "opener:allow-reveal-item-in-dir"
   ]

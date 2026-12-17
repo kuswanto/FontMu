@@ -52,7 +52,13 @@ pub fn user_home_dir() -> Option<PathBuf> {
         let mut buf = vec![0 as libc::c_char; 4096];
         let mut result: *mut libc::passwd = std::ptr::null_mut();
         let rc = unsafe {
-            libc::getpwuid_r(libc::getuid(), &mut pwd, buf.as_mut_ptr(), buf.len(), &mut result)
+            libc::getpwuid_r(
+                libc::getuid(),
+                &mut pwd,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &mut result,
+            )
         };
         if rc == 0 && !result.is_null() && !pwd.pw_dir.is_null() {
             let dir = unsafe { CStr::from_ptr(pwd.pw_dir) };
@@ -100,8 +106,9 @@ pub struct ScannedFile {
 pub struct ScanPlan {
     pub roots: Vec<(PathBuf, FontSource)>,
     pub extra_files: Vec<PathBuf>,
-    /// Folder where FontMu installs Google Fonts; files inside are tagged `GoogleFonts`.
-    pub google_fonts_dir: Option<PathBuf>,
+    /// Folders where FontMu editions install Google Fonts; files inside are tagged
+    /// `GoogleFonts`.
+    pub google_fonts_dirs: Vec<PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -134,10 +141,12 @@ impl ScanPlan {
     }
 
     fn classify(&self, path: &Path, fallback: FontSource) -> FontSource {
-        if let Some(dir) = &self.google_fonts_dir {
-            if path.starts_with(dir) {
-                return FontSource::GoogleFonts;
-            }
+        if self
+            .google_fonts_dirs
+            .iter()
+            .any(|dir| path.starts_with(dir))
+        {
+            return FontSource::GoogleFonts;
         }
         if is_system_protected_path(path) {
             return FontSource::System;
@@ -565,7 +574,12 @@ const SCRIPTS: &[(&str, &[char], &str, &[&str])] = &[
     ("georgian", &['ა'], "ა", &["Geor"]),
     ("armenian", &['Ա', 'ա'], "Աա", &["Armn"]),
     ("ethiopic", &['አ'], "አ", &["Ethi"]),
-    ("kana", &['あ', 'ア'], "あ", &["Jpan", "Hira", "Kana", "Hrkt"]),
+    (
+        "kana",
+        &['あ', 'ア'],
+        "あ",
+        &["Jpan", "Hira", "Kana", "Hrkt"],
+    ),
     ("hangul", &['한', '글'], "한", &["Kore", "Hang"]),
     ("han", &['漢', '字', '中'], "漢", &["Hani", "Hans", "Hant"]),
 ];
@@ -680,7 +694,12 @@ fn first_mapped_chars(face: &ttf_parser::Face<'_>, count: usize) -> Option<Strin
         .collect();
     // Prefer letters of a non-Latin script, then any letters, then non-punctuation symbols.
     let pick = |pred: &dyn Fn(&char) -> bool| -> Option<String> {
-        let text: String = chars.iter().copied().filter(|c| pred(c)).take(count).collect();
+        let text: String = chars
+            .iter()
+            .copied()
+            .filter(|c| pred(c))
+            .take(count)
+            .collect();
         (!text.is_empty()).then_some(text)
     };
     pick(&|c| c.is_alphabetic() && (*c as u32) >= 0x0370)
@@ -691,10 +710,7 @@ fn first_mapped_chars(face: &ttf_parser::Face<'_>, count: usize) -> Option<Strin
 
 /// Parses the OpenType `meta` table's `dlng` (design languages) entry, e.g. `Jpan, Latn`.
 fn design_languages(face: &ttf_parser::Face<'_>) -> Vec<String> {
-    let Some(meta) = face
-        .raw_face()
-        .table(ttf_parser::Tag::from_bytes(b"meta"))
-    else {
+    let Some(meta) = face.raw_face().table(ttf_parser::Tag::from_bytes(b"meta")) else {
         return Vec::new();
     };
     let read_u32 = |off: usize| -> Option<u32> {

@@ -35,8 +35,12 @@ pub struct GoogleFontEntry {
     pub last_modified: String,
     pub primary_script: String,
     pub is_noto: bool,
-    /// Installed by FontMu into its Google Fonts folder.
+    /// Installed by FontMu into its Google Fonts folder, or by the other FontMu edition.
     pub is_installed: bool,
+    /// Installed only by the other FontMu edition (free app or App Store app), so this one
+    /// can turn it off but not delete it.
+    #[serde(default)]
+    pub installed_elsewhere: bool,
     /// A family with the same name already exists in the local library.
     pub in_library: bool,
 }
@@ -155,7 +159,10 @@ pub fn parse_catalog(raw: &str) -> CoreResult<Vec<GoogleFontEntry>> {
                     .axes
                     .into_iter()
                     .map(|a| Axis {
-                        name: axis_names.get(&a.tag).cloned().unwrap_or_else(|| a.tag.clone()),
+                        name: axis_names
+                            .get(&a.tag)
+                            .cloned()
+                            .unwrap_or_else(|| a.tag.clone()),
                         tag: a.tag,
                         min_value: a.min,
                         default_value: a.default_value,
@@ -174,11 +181,18 @@ pub fn parse_catalog(raw: &str) -> CoreResult<Vec<GoogleFontEntry>> {
                 primary_script: f.primary_script,
                 is_noto: f.is_noto,
                 is_installed: false,
+                installed_elsewhere: false,
                 in_library: false,
             }
         })
         .collect();
-    entries.sort_by_key(|e| if e.popularity == 0 { u32::MAX } else { e.popularity });
+    entries.sort_by_key(|e| {
+        if e.popularity == 0 {
+            u32::MAX
+        } else {
+            e.popularity
+        }
+    });
     Ok(entries)
 }
 
@@ -226,8 +240,10 @@ fn choose_font_files(refs: &[RawFileRef], format: InstallFormat) -> Vec<&RawFile
         .iter()
         .filter(|r| crate::scanner::is_supported_font_file(Path::new(&r.filename)))
         .collect();
-    let (nested, top_level): (Vec<&RawFileRef>, Vec<&RawFileRef>) =
-        fonts.iter().copied().partition(|r| r.filename.contains('/'));
+    let (nested, top_level): (Vec<&RawFileRef>, Vec<&RawFileRef>) = fonts
+        .iter()
+        .copied()
+        .partition(|r| r.filename.contains('/'));
     let (preferred, fallback) = match format {
         InstallFormat::Variable => (top_level, nested),
         InstallFormat::Static => (nested, top_level),
@@ -437,9 +453,15 @@ mod tests {
         assert_eq!(statics_first[0].filename, "static/Inter-Bold.ttf");
 
         let statics = vec![r("static/A-Regular.ttf"), r("static/A-Bold.ttf")];
-        assert_eq!(choose_font_files(&statics, InstallFormat::Variable).len(), 2);
+        assert_eq!(
+            choose_font_files(&statics, InstallFormat::Variable).len(),
+            2
+        );
         let variable_only = vec![r("Foo-VariableFont_wght.ttf")];
-        assert_eq!(choose_font_files(&variable_only, InstallFormat::Static).len(), 1);
+        assert_eq!(
+            choose_font_files(&variable_only, InstallFormat::Static).len(),
+            1
+        );
     }
 
     #[test]

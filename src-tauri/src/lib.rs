@@ -1,5 +1,5 @@
-//! FontMu's Tauri shell. The pieces are public so FontMu Pro (the Mac App Store build) can
-//! reuse the whole free app and add its own commands on top:
+//! FontMu's Tauri shell. The pieces are public so FontMu Pro (web and Mac App Store
+//! editions) can reuse the whole free app and add its own commands on top:
 //!
 //! ```ignore
 //! fontmu_app_lib::builder()               // plugins, menu, menu events
@@ -17,6 +17,10 @@ use commands::*;
 use tauri::ipc::Invoke;
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::{App, Emitter, Manager, Wry};
+use tauri_plugin_opener::OpenerExt;
+
+/// FontMu Pro's page: buy on the web or get it from the Mac App Store.
+pub const PRO_URL: &str = "https://fontmu.wanto.work/pro.html";
 
 /// The default macOS menu bar plus "Settings…" (⌘,) in the app menu.
 pub fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -36,11 +40,33 @@ pub fn builder() -> tauri::Builder<Wry> {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .menu(build_menu)
-        .on_menu_event(|app, event| {
-            if event.id() == "settings" {
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "settings" => {
                 let _ = app.emit_to("main", "fontmu://open-settings", ());
             }
+            "upgrade-pro" => {
+                let _ = app.opener().open_url(PRO_URL, None::<&str>);
+            }
+            _ => {}
         })
+}
+
+/// Open-source app only: "Upgrade to FontMu Pro…" under "About FontMu".
+pub fn add_upgrade_menu_item(app: &App<Wry>) -> tauri::Result<()> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        let upgrade = MenuItem::with_id(
+            app,
+            "upgrade-pro",
+            "Upgrade to FontMu Pro…",
+            true,
+            None::<&str>,
+        )?;
+        app_menu.insert(&upgrade, 1)?;
+    }
+    Ok(())
 }
 
 /// Opens the font library and registers the shared [`AppState`].
@@ -66,8 +92,6 @@ pub const COMMANDS: &[&str] = &[
     "create_smart_collection",
     "update_smart_collection",
     "delete_smart_collection",
-    "add_watched_folder",
-    "remove_watched_folder",
     "get_google_fonts",
     "install_google_font",
     "uninstall_google_font",
@@ -89,8 +113,6 @@ pub fn invoke_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static 
         create_smart_collection,
         update_smart_collection,
         delete_smart_collection,
-        add_watched_folder,
-        remove_watched_folder,
         get_google_fonts,
         install_google_font,
         uninstall_google_font,

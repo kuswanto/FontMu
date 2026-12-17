@@ -11,6 +11,12 @@ repository.workspace = true
 name = "fontmu_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# The executable is what macOS names the app in the menu bar under `tauri dev`,
+# and in Activity Monitor for the bundled app.
+[[bin]]
+name = "FontMu"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

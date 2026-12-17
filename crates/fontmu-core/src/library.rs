@@ -11,7 +11,7 @@ use crate::models::{
 };
 use crate::scanner::{
     default_font_directories, extract_face_bytes, is_supported_font_file, parse_font_file,
-    sort_fonts, FileStamp, ScanOutput, ScanPlan, ScannedFile,
+    sort_fonts, user_home_dir, FileStamp, ScanOutput, ScanPlan, ScannedFile,
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -21,6 +21,28 @@ use uuid::Uuid;
 
 const DATABASE_FILE: &str = "library.sqlite";
 const GOOGLE_FONTS_DIR: &str = "Google Fonts";
+
+/// Data folders of FontMu's editions, relative to the user's home. The open-source app
+/// (GitHub) and FontMu Pro from the web share one bundle ID and folder; FontMu Pro from the
+/// Mac App Store is sandboxed, so its data lives in its container. Each recognises Google
+/// Fonts the other installed.
+const FONTMU_DATA_DIRS: [&str; 2] = [
+    "Library/Application Support/com.wantoapp.fontmu.direct",
+    "Library/Containers/com.wantoapp.fontmu/Data/Library/Application Support/com.wantoapp.fontmu",
+];
+
+/// Google Fonts folders of every FontMu edition except the one stored in `data_dir`.
+fn other_google_fonts_dirs(data_dir: &Path) -> Vec<PathBuf> {
+    let Some(home) = user_home_dir() else {
+        return Vec::new();
+    };
+    FONTMU_DATA_DIRS
+        .iter()
+        .map(|dir| home.join(dir))
+        .filter(|dir| dir != data_dir)
+        .map(|dir| dir.join(GOOGLE_FONTS_DIR))
+        .collect()
+}
 
 /// Result of a bulk activation change.
 #[derive(Debug, Clone, Serialize)]
@@ -40,6 +62,9 @@ pub struct Library {
     fonts: Vec<Font>,
     /// Open security-scoped access to watched folders (needed in the App Sandbox).
     folder_access: HashMap<PathBuf, bookmarks::ScopedAccess>,
+    /// Google Fonts folders of the other FontMu edition. They are never walked (the
+    /// sandbox forbids it); their fonts arrive as fonts registered with macOS.
+    other_google_dirs: Vec<PathBuf>,
 }
 
 impl Library {
@@ -56,6 +81,7 @@ impl Library {
         data_dir: PathBuf,
     ) -> CoreResult<Self> {
         let files = db.load_file_cache()?;
+        let other_google_dirs = other_google_fonts_dirs(&data_dir);
         let mut library = Self {
             db,
             activator,
@@ -63,6 +89,7 @@ impl Library {
             files,
             fonts: Vec::new(),
             folder_access: HashMap::new(),
+            other_google_dirs,
         };
         library.restore_folder_access()?;
         library.rebuild_fonts()?;
@@ -120,18 +147,28 @@ impl Library {
 
         // Fonts registered from elsewhere (other font managers, Adobe Fonts, on-demand
         // system fonts) so the library matches what apps actually see.
-        let extra_files = self
+        let mut extra_files: Vec<PathBuf> = self
             .activator
             .available_font_paths()
             .unwrap_or_default()
             .into_iter()
             .filter(|p| !p.to_string_lossy().contains("/PrivateFrameworks/"))
             .collect();
+        // Keep the other edition's Google Fonts listed while they are turned off (they
+        // are no longer registered then), for as long as the files can still be read.
+        extra_files.extend(
+            self.files
+                .keys()
+                .filter(|p| self.is_other_edition_google_font(p))
+                .cloned(),
+        );
 
+        let mut google_fonts_dirs = vec![google_dir];
+        google_fonts_dirs.extend(self.other_google_dirs.iter().cloned());
         Ok(ScanPlan {
             roots,
             extra_files,
-            google_fonts_dir: Some(google_dir),
+            google_fonts_dirs,
         })
     }
 
@@ -326,7 +363,9 @@ impl Library {
     fn restore_folder_access(&mut self) -> CoreResult<()> {
         for (path, bookmark) in self.db.watched_folder_bookmarks()? {
             let Some(bookmark) = bookmark else { continue };
-            let Some(resolved) = bookmarks::resolve(&bookmark) else { continue };
+            let Some(resolved) = bookmarks::resolve(&bookmark) else {
+                continue;
+            };
             if resolved.stale {
                 if let Some(fresh) = bookmarks::create(&resolved.path) {
                     self.db.set_watched_folder_bookmark(&path, &fresh)?;
@@ -364,20 +403,37 @@ impl Library {
 
     // ---- Google Fonts -------------------------------------------------------------------
 
-    /// Marks catalog entries that are installed or already present in the library.
+    fn is_other_edition_google_font(&self, path: &Path) -> bool {
+        self.other_google_dirs
+            .iter()
+            .any(|dir| path.starts_with(dir))
+    }
+
+    /// Marks catalog entries that are installed (by this or the other FontMu edition) or
+    /// already present in the library.
     pub fn annotate_catalog(&self, entries: &mut [GoogleFontEntry]) {
-        let installed: HashSet<String> = self
+        let mut installed_here = HashSet::new();
+        let mut installed_elsewhere = HashSet::new();
+        for f in self
             .fonts
             .iter()
             .filter(|f| f.source == FontSource::GoogleFonts)
-            .map(|f| f.family.to_lowercase())
-            .collect();
+        {
+            let key = f.family.to_lowercase();
+            if self.is_other_edition_google_font(&f.path) {
+                installed_elsewhere.insert(key);
+            } else {
+                installed_here.insert(key);
+            }
+        }
         let google_dir = self.google_fonts_dir();
         let library: HashSet<String> = self.fonts.iter().map(|f| f.family.to_lowercase()).collect();
         for entry in entries {
             let key = entry.family.to_lowercase();
-            entry.is_installed = installed.contains(&key)
+            let here = installed_here.contains(&key)
                 || google_dir.join(family_dir_name(&entry.family)).is_dir();
+            entry.installed_elsewhere = !here && installed_elsewhere.contains(&key);
+            entry.is_installed = here || entry.installed_elsewhere;
             entry.in_library = library.contains(&key);
         }
     }
@@ -408,14 +464,14 @@ impl Library {
         Ok(failures)
     }
 
-    /// Unregisters and deletes a family installed by FontMu.
+    /// Unregisters and deletes a family installed by this FontMu edition. A family the
+    /// other edition installed lives in that app's folder, which this one may not delete
+    /// from (App Sandbox), so it is turned off instead.
     pub fn uninstall_google_font(&mut self, family: &str) -> CoreResult<()> {
         let root = self.google_fonts_dir();
         let dir = root.join(family_dir_name(family));
         if !dir.is_dir() || dir.parent() != Some(root.as_path()) {
-            return Err(CoreError::NotFound(format!(
-                "{family} was not installed by FontMu"
-            )));
+            return self.turn_off_other_edition_family(family);
         }
         if let Ok(entries) = fs::read_dir(&dir) {
             for entry in entries.flatten() {
@@ -432,6 +488,33 @@ impl Library {
         self.db.remove_files_under(&dir)?;
         self.files.retain(|p, _| !p.starts_with(&dir));
         self.rebuild_fonts()
+    }
+
+    fn turn_off_other_edition_family(&mut self, family: &str) -> CoreResult<()> {
+        let key = family.to_lowercase();
+        let ids: Vec<Uuid> = self
+            .fonts
+            .iter()
+            .filter(|f| {
+                f.source == FontSource::GoogleFonts
+                    && f.family.to_lowercase() == key
+                    && self.is_other_edition_google_font(&f.path)
+            })
+            .map(|f| f.id)
+            .collect();
+        if ids.is_empty() {
+            return Err(CoreError::NotFound(format!(
+                "{family} was not installed by FontMu"
+            )));
+        }
+        let report = self.set_active(&ids, false)?;
+        match report.failures.first() {
+            None => Ok(()),
+            Some(reason) => Err(CoreError::Activation {
+                path: self.google_fonts_dir(),
+                reason: reason.clone(),
+            }),
+        }
     }
 }
 
@@ -522,6 +605,85 @@ mod tests {
         Library::with_parts(db, Box::new(NoopActivator), std::env::temp_dir()).unwrap()
     }
 
+    fn catalog_entry(family: &str) -> GoogleFontEntry {
+        GoogleFontEntry {
+            family: family.to_string(),
+            category: "sans-serif".into(),
+            variants: vec!["400".into()],
+            axes: Vec::new(),
+            subsets: vec!["latin".into()],
+            designers: Vec::new(),
+            popularity: 1,
+            trending: 1,
+            date_added: String::new(),
+            last_modified: String::new(),
+            primary_script: String::new(),
+            is_noto: false,
+            is_installed: false,
+            installed_elsewhere: false,
+            in_library: false,
+        }
+    }
+
+    #[test]
+    fn recognises_google_fonts_installed_by_the_other_edition() {
+        let other_dir = PathBuf::from("/other-edition/Google Fonts");
+        let own_dir = std::env::temp_dir().join(GOOGLE_FONTS_DIR);
+        let mut mine = font(
+            own_dir.join("Roboto/Roboto.ttf").to_str().unwrap(),
+            "Roboto",
+            false,
+        );
+        mine.source = FontSource::GoogleFonts;
+        let mut theirs = font(
+            "/other-edition/Google Fonts/Oswald/Oswald.ttf",
+            "Oswald",
+            false,
+        );
+        theirs.source = FontSource::GoogleFonts;
+        let theirs_path = theirs.path.clone();
+        let mut lib = library_with(vec![mine, theirs]);
+        lib.other_google_dirs = vec![other_dir.clone()];
+
+        // The other edition's folder is tagged as Google Fonts, and its known files stay
+        // in the plan even when macOS no longer lists them (turned off).
+        let plan = lib.scan_plan().unwrap();
+        assert!(plan.google_fonts_dirs.contains(&other_dir));
+        assert!(plan.extra_files.contains(&theirs_path));
+
+        let mut entries = vec![
+            catalog_entry("Roboto"),
+            catalog_entry("Oswald"),
+            catalog_entry("Lato"),
+        ];
+        lib.annotate_catalog(&mut entries);
+        let flags: Vec<(bool, bool)> = entries
+            .iter()
+            .map(|e| (e.is_installed, e.installed_elsewhere))
+            .collect();
+        assert_eq!(flags, [(true, false), (true, true), (false, false)]);
+
+        // Removing the other edition's family turns it off and keeps its files.
+        lib.uninstall_google_font("oswald").unwrap();
+        let oswald = lib.fonts().iter().find(|f| f.family == "Oswald").unwrap();
+        assert!(!oswald.is_active);
+        assert!(matches!(
+            lib.uninstall_google_font("Lato"),
+            Err(CoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn other_edition_folders_exclude_own_data_dir() {
+        let Some(home) = user_home_dir() else { return };
+        let free = home.join("Library/Application Support/com.wantoapp.fontmu.direct");
+        let pro = home.join(
+            "Library/Containers/com.wantoapp.fontmu/Data/Library/Application Support/com.wantoapp.fontmu",
+        );
+        assert_eq!(other_google_fonts_dirs(&free), [pro.join(GOOGLE_FONTS_DIR)]);
+        assert_eq!(other_google_fonts_dirs(&pro), [free.join(GOOGLE_FONTS_DIR)]);
+    }
+
     #[test]
     fn activation_persists_and_protects_system_fonts() {
         let a = font("/u/A.ttf", "Alpha", false);
@@ -564,7 +726,9 @@ mod tests {
             op: SmartOp::Contains,
             value: "  Sans ".into(),
         };
-        let sc = lib.create_smart_collection(" Sans ", true, vec![rule]).unwrap();
+        let sc = lib
+            .create_smart_collection(" Sans ", true, vec![rule])
+            .unwrap();
         assert_eq!(sc.name, "Sans");
         assert_eq!(sc.rules[0].value, "Sans");
         assert_eq!(lib.snapshot().unwrap().smart_collections, vec![sc]);

@@ -210,6 +210,10 @@ pub async fn delete_smart_collection(
 }
 
 // ---- Watched folders ----------------------------------------------------------------------
+//
+// Watched folders are a FontMu Pro feature: the open-source app does not register these two
+// commands. FontMu Pro exposes them as `pro_add_watched_folder` / `pro_remove_watched_folder`,
+// which check the Pro unlock first and then call these.
 
 #[tauri::command]
 pub async fn add_watched_folder(app: AppHandle, path: PathBuf) -> CmdResult<LibrarySnapshot> {

@@ -134,20 +134,24 @@ export function Sidebar(props: SidebarProps) {
           }),
         )}
 
-        <Heading action={{ label: "Add Folder…", onClick: props.onAddFolder }}>
-          Folders
-        </Heading>
-        {props.folders.length === 0 && (
-          <button className="sidebar-item tertiary" onClick={props.onAddFolder}>
-            <IconPlus className="shrink-0" />
-            <span>Watch a Folder…</span>
-          </button>
-        )}
-        {props.folders.map((path) =>
-          item({ kind: "folder", path }, folderName(path), <IconFolder />, {
-            title: path,
-            onContextMenu: () => props.onFolderMenu(path),
-          }),
+        {extensions.watchedFolders && (
+          <>
+            <Heading action={{ label: "Add Folder…", onClick: props.onAddFolder }}>
+              Folders
+            </Heading>
+            {props.folders.length === 0 && (
+              <button className="sidebar-item tertiary" onClick={props.onAddFolder}>
+                <IconPlus className="shrink-0" />
+                <span>Watch a Folder…</span>
+              </button>
+            )}
+            {props.folders.map((path) =>
+              item({ kind: "folder", path }, folderName(path), <IconFolder />, {
+                title: path,
+                onContextMenu: () => props.onFolderMenu(path),
+              }),
+            )}
+          </>
         )}
       </nav>
 

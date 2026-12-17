@@ -3,7 +3,6 @@ import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   addFontsToCollection,
-  addWatchedFolder,
   createCollection,
   createSmartCollection,
   deleteCollection,
@@ -18,7 +17,6 @@ import {
   openSettingsWindow,
   loadLibrary,
   removeFontsFromCollection,
-  removeWatchedFolder,
   renameCollection,
   rescanLibrary,
   setFontsActive,
@@ -254,13 +252,16 @@ export default function App() {
     ) {
       setSection({ kind: "all" });
     }
-    if (section.kind === "folder" && !snapshot.watched_folders.includes(section.path)) {
+    if (
+      section.kind === "folder" &&
+      (!extensions.watchedFolders || !snapshot.watched_folders.includes(section.path))
+    ) {
       setSection({ kind: "all" });
     }
     if (section.kind === "ext" && !extView) {
       setSection({ kind: "all" });
     }
-  }, [loaded, section, snapshot.collections, snapshot.smart_collections, snapshot.watched_folders, setSection, extView]);
+  }, [loaded, section, snapshot.collections, snapshot.smart_collections, snapshot.watched_folders, setSection, extView, extensions.watchedFolders]);
 
   // ---- Derived data --------------------------------------------------------------------
   const allFamilies = useMemo(() => groupFamilies(snapshot.fonts), [snapshot.fonts]);
@@ -471,11 +472,14 @@ export default function App() {
   };
 
   const addFolder = async () => {
+    const watched = extensions.watchedFolders;
+    if (!watched) return;
     try {
+      await watched.beforeAdd?.();
       const path = await openDialog({ directory: true, multiple: false, title: "Watch a Font Folder" });
       if (typeof path !== "string") return;
       setScanning(true);
-      setSnapshot(await addWatchedFolder(path));
+      setSnapshot(await watched.add(path));
       setSection({ kind: "folder", path });
       toast(`Watching “${folderName(path)}”. New fonts start inactive until you activate them.`, "info");
     } catch (e) {
@@ -507,11 +511,17 @@ export default function App() {
   };
 
   const uninstall = async (family: string) => {
-    const ok = await ask(`Remove “${family}” from this Mac?`, {
-      title: "Remove Google Font",
-      kind: "warning",
-      okLabel: "Remove",
-    });
+    const elsewhere = catalog.some((e) => e.family === family && e.installed_elsewhere);
+    const ok = elsewhere
+      ? await ask(
+          `“${family}” was installed by your other FontMu app, so its files stay there. Turn it off on this Mac?`,
+          { title: "Turn Off Google Font", kind: "warning", okLabel: "Turn Off" },
+        )
+      : await ask(`Remove “${family}” from this Mac?`, {
+          title: "Remove Google Font",
+          kind: "warning",
+          okLabel: "Remove",
+        });
     if (!ok) return;
     setInstalling((prev) => new Set(prev).add(family));
     try {
@@ -520,7 +530,17 @@ export default function App() {
       const stillThere = next.fonts.some((f) => f.family.toLowerCase() === family.toLowerCase());
       setCatalog((prev) =>
         prev.map((e) =>
-          e.family === family ? { ...e, is_installed: false, in_library: stillThere } : e,
+          e.family !== family
+            ? e
+            : elsewhere
+              ? // Turned off, not deleted: still installed while the app can see it.
+                {
+                  ...e,
+                  is_installed: stillThere,
+                  installed_elsewhere: stillThere,
+                  in_library: stillThere,
+                }
+              : { ...e, is_installed: false, in_library: stillThere },
         ),
       );
     } catch (e) {
@@ -628,7 +648,10 @@ export default function App() {
   const onGoogleContextMenu = (entry: GoogleFontEntry) => {
     void popupMenu([
       entry.is_installed
-        ? { label: `Remove “${entry.family}”`, action: () => void uninstall(entry.family) }
+        ? {
+            label: `${entry.installed_elsewhere ? "Turn Off" : "Remove"} “${entry.family}”`,
+            action: () => void uninstall(entry.family),
+          }
         : {
             label: `Install “${entry.family}”`,
             enabled: !installing.has(entry.family),
@@ -710,6 +733,8 @@ export default function App() {
   };
 
   const onFolderMenu = (path: string) => {
+    const watched = extensions.watchedFolders;
+    if (!watched) return;
     void popupMenu([
       { label: "Show in Finder", action: () => void revealItemInDir(path) },
       { label: "Rescan", action: () => void rescan() },
@@ -718,7 +743,7 @@ export default function App() {
         label: "Stop Watching",
         action: async () => {
           try {
-            setSnapshot(await removeWatchedFolder(path));
+            setSnapshot(await watched.remove(path));
             if (section.kind === "folder" && section.path === path) setSection({ kind: "all" });
           } catch (e) {
             toast(errorText(e), "error");

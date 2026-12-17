@@ -7,12 +7,10 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   CATALOG_CHANGED,
   LIBRARY_CHANGED,
-  addWatchedFolder,
   getGoogleFonts,
   isTauri,
   loadLibrary,
   notifyLibraryChanged,
-  removeWatchedFolder,
   rescanLibrary,
 } from "../lib/tauri";
 import { useAppearance } from "../lib/appearance";
@@ -201,6 +199,7 @@ function GeneralPane() {
 }
 
 function LibraryPane() {
+  const watched = useExtensions().watchedFolders;
   const [showSystem, setShowSystem] = useSetting(PREFS.showSystemFonts);
   const [confirmBulk, setConfirmBulk] = useSetting(PREFS.confirmBulkDeactivate);
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
@@ -233,8 +232,15 @@ function LibraryPane() {
   };
 
   const addFolder = async () => {
+    if (!watched) return;
+    try {
+      await watched.beforeAdd?.();
+    } catch (e) {
+      setMessage({ text: errorText(e), error: true });
+      return;
+    }
     const path = await openDialog({ directory: true, multiple: false, title: "Watch a Font Folder" });
-    if (typeof path === "string") await run(() => addWatchedFolder(path), "Folder added.");
+    if (typeof path === "string") await run(() => watched.add(path), "Folder added.");
   };
 
   const folders = snapshot?.watched_folders ?? [];
@@ -257,37 +263,39 @@ function LibraryPane() {
         </Row>
       </Group>
 
-      <Group
-        title="Watched Folders"
-        footer="Fonts in watched folders appear in your library. macOS doesn’t load them automatically, so they start inactive."
-      >
-        {folders.length === 0 && (
-          <div className="settings-row text-[12px] secondary">No watched folders yet.</div>
-        )}
-        {folders.map((path) => (
-          <div key={path} className="settings-row">
-            <IconFolder size={15} className="shrink-0 text-[var(--accent)]" />
-            <span className="min-w-0 flex-1 truncate text-[13px]" title={path}>
-              {path}
-            </span>
-            <button className="push-button" onClick={() => void revealItemInDir(path)}>
-              Show
-            </button>
-            <button
-              className="push-button"
-              disabled={busy}
-              onClick={() => void run(() => removeWatchedFolder(path), "Folder removed.")}
-            >
-              Remove
+      {watched && (
+        <Group
+          title="Watched Folders"
+          footer="Fonts in watched folders appear in your library. macOS doesn’t load them automatically, so they start inactive."
+        >
+          {folders.length === 0 && (
+            <div className="settings-row text-[12px] secondary">No watched folders yet.</div>
+          )}
+          {folders.map((path) => (
+            <div key={path} className="settings-row">
+              <IconFolder size={15} className="shrink-0 text-[var(--accent)]" />
+              <span className="min-w-0 flex-1 truncate text-[13px]" title={path}>
+                {path}
+              </span>
+              <button className="push-button" onClick={() => void revealItemInDir(path)}>
+                Show
+              </button>
+              <button
+                className="push-button"
+                disabled={busy}
+                onClick={() => void run(() => watched.remove(path), "Folder removed.")}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <div className="settings-row justify-end">
+            <button className="push-button" disabled={busy} onClick={() => void addFolder()}>
+              Add Folder…
             </button>
           </div>
-        ))}
-        <div className="settings-row justify-end">
-          <button className="push-button" disabled={busy} onClick={() => void addFolder()}>
-            Add Folder…
-          </button>
-        </div>
-      </Group>
+        </Group>
+      )}
 
       <Group title="Index">
         <Row

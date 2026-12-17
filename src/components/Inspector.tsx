@@ -264,7 +264,8 @@ export function GoogleInspector({
       <div className="mt-3 flex gap-2">
         {entry.is_installed ? (
           <button className="push-button" onClick={onUninstall} disabled={installing}>
-            {installing ? <span className="spinner" /> : null} Remove
+            {installing ? <span className="spinner" /> : null}
+            {entry.installed_elsewhere ? "Turn Off" : "Remove"}
           </button>
         ) : (
           <button className="push-button primary" onClick={onInstall} disabled={installing}>
@@ -276,6 +277,11 @@ export function GoogleInspector({
           <IconExternal size={12} /> Google Fonts
         </button>
       </div>
+      {entry.installed_elsewhere && (
+        <p className="mt-2 text-[11px] secondary">
+          Installed by your other FontMu app. Remove it there to delete its files.
+        </p>
+      )}
       {entry.in_library && !entry.is_installed && (
         <p className="mt-2 text-[11px] secondary">
           A family with this name is already in your library.

@@ -100,16 +100,6 @@ export async function deleteSmartCollection(id: string): Promise<SmartCollection
   return invoke("delete_smart_collection", { id });
 }
 
-export async function addWatchedFolder(path: string): Promise<LibrarySnapshot> {
-  return invoke("add_watched_folder", { path });
-}
-
-export async function removeWatchedFolder(
-  path: string,
-): Promise<LibrarySnapshot> {
-  return invoke("remove_watched_folder", { path });
-}
-
 export interface GoogleCatalog {
   entries: GoogleFontEntry[];
   is_stale: boolean;
