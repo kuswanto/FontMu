@@ -8,11 +8,14 @@
 # Needs a "Developer ID Application" certificate in the keychain (set APPLE_SIGNING_IDENTITY
 # to use another one) and an App Store Connect API key for notarization: APPLE_API_KEY,
 # APPLE_API_ISSUER and APPLE_API_KEY_PATH, loaded from ~/.appstoreconnect/fontmu.env when present.
+# The disk image is made with dmgbuild, run through uv (brew install uv).
 set -euo pipefail
 cd "${0:A:h}/.."
 
 # App Store Connect API key settings, kept outside the repo (see docs).
 [[ -f ~/.appstoreconnect/fontmu.env ]] && source ~/.appstoreconnect/fontmu.env
+
+command -v uvx >/dev/null || { echo "uv is needed to make the disk image: brew install uv"; exit 1; }
 
 VERSION=$(cargo metadata --format-version 1 --no-deps \
   | python3 -I -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="fontmu-app"))')
@@ -37,7 +40,7 @@ else
 fi
 
 echo "Building FontMu $VERSION…"
-pnpm tauri build --bundles app,dmg "${TARGET_ARGS[@]}"
+pnpm tauri build --bundles app "${TARGET_ARGS[@]}"
 
 TARGET_DIR=$(cargo metadata --format-version 1 --no-deps \
   | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
@@ -46,7 +49,14 @@ codesign --verify --strict --verbose=2 "$BUNDLE/macos/FontMu.app"
 
 mkdir -p build
 DMG=build/FontMu-$VERSION.dmg
-cp "$(ls -t "$BUNDLE"/dmg/*.dmg | head -1)" "$DMG"
+rm -f "$DMG"
+uvx dmgbuild@2.0.0 -s scripts/dmg-settings.py -D app="$BUNDLE/macos/FontMu.app" FontMu "$DMG"
+# The app inside the image must still pass strict verification.
+MNT=$(mktemp -d)
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$MNT" "$DMG" >/dev/null
+APP_OK=0; codesign --verify --strict "$MNT/FontMu.app" || APP_OK=$?
+hdiutil detach "$MNT" >/dev/null
+[[ $APP_OK == 0 ]] || { echo "The app in $DMG fails signature verification."; exit 1; }
 echo "Wrote $DMG"
 [[ "${1:-}" == "--local" ]] && exit 0
 IDENTITY="$APPLE_SIGNING_IDENTITY"

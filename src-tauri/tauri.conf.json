@@ -45,6 +45,14 @@
       "icons/icon.png",
       "icons/icon.icns",
       "icons/FontMu.icon"
-    ]
+    ],
+    "macOS": {
+      "dmg": {
+        "background": "./dmg/background.png",
+        "windowSize": { "width": 720, "height": 468 },
+        "appPosition": { "x": 208, "y": 210 },
+        "applicationFolderPosition": { "x": 512, "y": 210 }
+      }
+    }
   }
 }

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440">
+  <!-- DMG window background: the FontMu "F" as a glyph drawing. Finder draws the app icon
+       centred at (208,210) and Applications at (512,210), 128 px each.
+       Render with scripts/render-dmg-background.sh after editing. -->
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M20 0H0V20" fill="none" stroke="#7FD8F7" stroke-opacity="0.22"/>
+    </pattern>
+  </defs>
+  <rect width="720" height="440" fill="#FFFFFF"/>
+  <rect width="720" height="440" fill="url(#grid)"/>
+
+  <!-- Glyph outline, handles and anchor points, from icons/FontMu.icon -->
+  <g transform="translate(103 -58)">
+    <path d="M71.4 109.4C71.4 79.7 87.2 63.2 121.4 63.2C155.5 63.2 201 70.2 268.1 91.7C247.2 128.4 235.8 154.3 227 190.3C218.1 190.9 210.5 192.2 204.8 195.4C192.8 201.7 187.8 212.4 187.8 223.2C187.8 235.8 194.1 249.1 204.8 258C55 357.9 25.3 411 25.3 458.4C25.3 513.4 58.8 548.8 122 548.8C211.8 548.8 268.1 466.6 293.4 354.1C295.2 345.2 309.2 288.9 311.1 278.2C311.1 278.2 337 283.9 354 283.9C397 283.9 428.6 263.6 428.6 221.9C428.6 213.1 423 201.7 417.3 197.3C400.8 202.3 381.9 206.1 350.9 206.7C342.7 206.7 333.8 204.9 323.7 203.6C330.7 163.8 335.7 139.1 345.2 110.7C373.6 118.9 406.5 122 428 122C475.4 122 514 95.5 514 55.6C514 48.1 510.8 36 506.4 31.6C445.1 31 397 26.6 237.7 -1.9C189 -10.7 168.8 -12 137.8 -12C47.4 -12 0 53.8 0 124.6C0 181.5 39.8 228.2 78.4 228.2C112.5 228.2 129.6 208 129.6 185.3C86 160 71.4 134.7 71.4 109.4ZM196.6 325C177 433.1 152.4 484.9 129 484.9C115.1 484.9 105.6 475.4 105.6 449.5C105.6 426.1 123.9 392.6 196.6 325Z" fill="#E6F7FD" fill-opacity="0.75" stroke="#7FD8F7" stroke-width="1.5"/>
+    <path d="M268.1 91.7L201 70.2M311.1 278.2L309.2 288.9M354 283.9L397 283.9M428.6 221.9L428.6 263.6M428 122L475.4 122M514 55.6L514 95.5M506.4 31.6L445.1 31M237.7 -1.9L397 26.6M293.4 354.1L268.1 466.6M25.3 458.4L25.3 411M0 124.6L0 181.5M196.6 325L177 433.1" fill="none" stroke="#0B7FC1" stroke-opacity="0.55"/>
+    <path d="M265.1 88.7h6v6h-6ZM224 187.3h6v6h-6ZM184.8 220.2h6v6h-6ZM201.8 255h6v6h-6ZM22.3 455.4h6v6h-6ZM290.4 351.1h6v6h-6ZM308.1 275.2h6v6h-6ZM351 280.9h6v6h-6ZM425.6 218.9h6v6h-6ZM414.3 194.3h6v6h-6ZM320.7 200.6h6v6h-6ZM342.2 107.7h6v6h-6ZM425 119h6v6h-6ZM511 52.6h6v6h-6ZM-3 121.6h6v6h-6ZM193.6 322h6v6h-6Z" fill="#FFFFFF" stroke="#0B7FC1" stroke-width="1.25"/>
+  </g>
+
+  <!-- Metrics: the app icon stands on the baseline -->
+  <path d="M0 157.5H720M0 260.5H720" stroke="#0B7FC1" stroke-opacity="0.75"/>
+  <path d="M0 366.5H720" stroke="#0B7FC1" stroke-opacity="0.4" stroke-dasharray="4 4"/>
+  <g fill="#0B7FC1" font-family="Geist Mono, Menlo, monospace" font-size="11">
+    <text x="16" y="151">cap height</text>
+    <text x="16" y="254">baseline</text>
+    <text x="16" y="360">descender</text>
+    <text x="704" y="151" text-anchor="end">700</text>
+    <text x="704" y="254" text-anchor="end">0</text>
+    <text x="704" y="360" text-anchor="end">-220</text>
+  </g>
+
+  <!-- Arrow: a Bézier segment with its handle -->
+  <path d="M296 232C312 176 356 209 414 209" fill="none" stroke="#121314" stroke-width="3.5"/>
+  <path d="M410 199L430 209L410 219Z" fill="#121314"/>
+  <path d="M296 232L312 176" stroke="#0B7FC1"/>
+  <rect x="292" y="228" width="8" height="8" fill="#FFFFFF" stroke="#121314" stroke-width="1.5"/>
+  <circle cx="312" cy="176" r="4" fill="#0B7FC1"/>
+</svg>
