@@ -2,6 +2,8 @@
 
 **Font management, focused on you.**
 
+<a href="https://www.producthunt.com/products/fontmu?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-fontmu" target="_blank" rel="noopener noreferrer"><img alt="FontMu - Free, open-source font manager for macOS | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1367502&amp;theme=light&amp;t=1797649947358"></a>
+
 FontMu is a modern, lightweight macOS font manager built with **Tauri v2**, **Rust**, **React**, and **Tailwind CSS**. This repository houses the open-source desktop app and the shared [`fontmu-core`](./crates/fontmu-core) library crate.
 
 ## Features (Open Source Edition)
