@@ -43,6 +43,7 @@
   --hover: rgba(0, 0, 0, 0.05);
   --control: rgba(0, 0, 0, 0.06);
   --switch-off: rgba(0, 0, 0, 0.13);
+  --rename-bg: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -73,6 +74,7 @@
     --hover: rgba(255, 255, 255, 0.06);
     --control: rgba(255, 255, 255, 0.1);
     --switch-off: rgba(255, 255, 255, 0.16);
+    --rename-bg: #2a2a2d;
   }
 }
 
@@ -120,6 +122,13 @@ textarea {
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
+}
+
+/* Explicit selection highlight: WebKit's default follows color-scheme and can vanish on
+   light fields in dark mode. Text keeps its own color, so it reads in both themes. */
+input::selection,
+textarea::selection {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 :focus-visible {
@@ -314,6 +323,18 @@ textarea {
 .sidebar-item[data-selected="true"] .sidebar-icon {
   color: white;
   border-color: rgba(255, 255, 255, 0.7);
+}
+/* Inline rename inside a selected (accent) row, like Finder: a themed field, never white-on-white. */
+.rename-field {
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  background: var(--rename-bg);
+  color: var(--text);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 .sidebar-item[data-drop="true"] {
   box-shadow: inset 0 0 0 2px var(--accent);

@@ -28,7 +28,7 @@ import { SmartCollectionSheet } from "./components/SmartCollectionSheet";
 import { groupFamilies, type Family } from "./lib/families";
 import { popupMenu, type MenuSpec } from "./lib/menu";
 import { GOOGLE_CATEGORIES, googleSpecimenUrl } from "./lib/googleFonts";
-import { SMART_COLLECTIONS, folderName, sectionKey, type Section } from "./lib/sections";
+import { folderName, sectionKey, type Section } from "./lib/sections";
 import { PREFS, usePref, useSetting } from "./hooks/usePref";
 import { useAppearance } from "./lib/appearance";
 import { Sidebar } from "./components/Sidebar";
@@ -67,7 +67,6 @@ const KNOWN_SECTION_KINDS = new Set<string>([
   "google",
   "google-installed",
   "collection",
-  "smart",
   "smart-custom",
   "folder",
   "ext",
@@ -282,18 +281,6 @@ export default function App() {
         const ids = new Set(snapshot.collections.find((c) => c.id === section.id)?.font_ids);
         return fonts.filter((f) => ids.has(f.id));
       }
-      case "smart":
-        switch (section.id) {
-          case "active":
-            return fonts.filter((f) => f.is_active);
-          case "inactive":
-            return fonts.filter((f) => !f.is_active);
-          case "variable":
-            return fonts.filter((f) => f.is_variable);
-          case "monospaced":
-            return fonts.filter((f) => f.is_monospaced);
-        }
-        return fonts;
       case "smart-custom": {
         const sc = snapshot.smart_collections.find((c) => c.id === section.id);
         return sc ? fonts.filter((f) => smartMatches(f, sc)) : [];
@@ -427,10 +414,19 @@ export default function App() {
 
   const finishRename = async (id: string, name: string | null) => {
     setRenamingId(null);
-    const current = snapshot.collections.find((c) => c.id === id);
-    if (!name || !current || name.trim() === current.name) return;
+    const trimmed = name?.trim();
+    if (!trimmed) return;
     try {
-      updateCollections(await renameCollection(id, name));
+      const current = snapshot.collections.find((c) => c.id === id);
+      if (current) {
+        if (trimmed !== current.name) updateCollections(await renameCollection(id, trimmed));
+        return;
+      }
+      const smart = snapshot.smart_collections.find((c) => c.id === id);
+      if (smart && trimmed !== smart.name) {
+        const smart_collections = await updateSmartCollection({ ...smart, name: trimmed });
+        setSnapshot((prev) => ({ ...prev, smart_collections }));
+      }
     } catch (e) {
       toast(errorText(e), "error");
     }
@@ -689,9 +685,40 @@ export default function App() {
     }
   };
 
+  // Activate / deactivate / collect whatever a smart collection currently matches.
+  const smartFontItems = (fonts: Font[]): MenuSpec[] => {
+    const fams = groupFamilies(fonts);
+    const ids = fonts.map((f) => f.id);
+    return [
+      { label: "Activate All Fonts", enabled: fams.length > 0, action: () => void toggleFamilies(fams, true) },
+      { label: "Deactivate All Fonts", enabled: fams.length > 0, action: () => void toggleFamilies(fams, false) },
+      "separator",
+      { label: "New Collection with These Fonts", enabled: ids.length > 0, action: () => void newCollection(ids) },
+    ];
+  };
+
+  const duplicateSmartCollection = async (c: SmartCollection) => {
+    try {
+      const created = await createSmartCollection(`${c.name} Copy`, c.match_all, c.rules);
+      setSnapshot((prev) => ({
+        ...prev,
+        smart_collections: [...prev.smart_collections, created],
+      }));
+      setSectionRaw({ kind: "smart-custom", id: created.id });
+      setSelected(new Set());
+      setRenamingId(created.id);
+    } catch (e) {
+      toast(errorText(e), "error");
+    }
+  };
+
   const onSmartCollectionMenu = (c: SmartCollection) => {
     void popupMenu([
-      { label: "Edit Smart Collection…", action: () => setSmartSheet(c) },
+      { label: "Rename", action: () => setRenamingId(c.id) },
+      { label: "Edit Conditions…", action: () => setSmartSheet(c) },
+      { label: "Duplicate", action: () => void duplicateSmartCollection(c) },
+      "separator",
+      ...smartFontItems(snapshot.fonts.filter((f) => smartMatches(f, c))),
       "separator",
       {
         label: "Delete Smart Collection…",
@@ -935,9 +962,6 @@ export default function App() {
     case "collection":
       title = currentCollection?.name ?? "Collection";
       break;
-    case "smart":
-      title = SMART_COLLECTIONS.find((s) => s.id === section.id)?.label ?? "Smart Collection";
-      break;
     case "smart-custom":
       title = snapshot.smart_collections.find((c) => c.id === section.id)?.name ?? "Smart Collection";
       break;
@@ -1017,8 +1041,6 @@ export default function App() {
         return "You haven’t installed any Google Fonts yet. Browse the catalog to add some.";
       case "smart-custom":
         return "No fonts match this smart collection’s conditions.";
-      case "smart":
-        return section.id === "inactive" ? "Every font is active." : "No fonts here yet.";
       default:
         return isTauri() ? "No fonts found." : "Run inside Tauri (`pnpm tauri dev`) to scan your Mac’s fonts.";
     }

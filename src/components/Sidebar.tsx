@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Collection, LibrarySummary, SmartCollection } from "../types/font";
 import {
   FONT_DRAG_TYPE,
-  SMART_COLLECTIONS,
   folderName,
   sectionKey,
   type Section,
@@ -125,13 +124,19 @@ export function Sidebar(props: SidebarProps) {
         <Heading action={{ label: "New Smart Collection…", onClick: props.onCreateSmartCollection }}>
           Smart Collections
         </Heading>
-        {SMART_COLLECTIONS.map((s) =>
-          item({ kind: "smart", id: s.id }, s.label, <IconGear />),
-        )}
         {props.smartCollections.map((sc) =>
-          item({ kind: "smart-custom", id: sc.id }, sc.name, <IconGear />, {
-            onContextMenu: () => props.onSmartCollectionMenu(sc),
-          }),
+          props.renamingId === sc.id ? (
+            <RenameField
+              key={sc.id}
+              icon={<IconGear />}
+              initial={sc.name}
+              onDone={(name) => props.onRenameDone(sc.id, name)}
+            />
+          ) : (
+            item({ kind: "smart-custom", id: sc.id }, sc.name, <IconGear />, {
+              onContextMenu: () => props.onSmartCollectionMenu(sc),
+            })
+          ),
         )}
 
         {extensions.watchedFolders && (
@@ -253,8 +258,10 @@ function SidebarItem(p: ItemProps) {
 function RenameField({
   initial,
   onDone,
+  icon = <IconCollection />,
 }: {
   initial: string;
+  icon?: ReactNode;
   onDone: (name: string | null) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -270,15 +277,13 @@ function RenameField({
   };
   return (
     <div className="sidebar-item" data-selected="true">
-      <span className="sidebar-icon flex w-[18px] justify-center">
-        <IconCollection />
-      </span>
+      <span className="sidebar-icon flex w-[18px] justify-center">{icon}</span>
       <input
         ref={ref}
         type="text"
         defaultValue={initial}
         aria-label="Collection name"
-        className="min-w-0 flex-1 rounded bg-white/95 px-1 text-[13px] text-black outline-none"
+        className="rename-field min-w-0 flex-1"
         onKeyDown={(e) => {
           if (e.key === "Enter") finish(e.currentTarget.value);
           if (e.key === "Escape") finish(null);

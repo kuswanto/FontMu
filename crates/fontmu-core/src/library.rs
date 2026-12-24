@@ -731,7 +731,10 @@ mod tests {
             .unwrap();
         assert_eq!(sc.name, "Sans");
         assert_eq!(sc.rules[0].value, "Sans");
-        assert_eq!(lib.snapshot().unwrap().smart_collections, vec![sc]);
+        // Appended after the four seeded defaults.
+        let all = lib.snapshot().unwrap().smart_collections;
+        assert_eq!(all.len(), 5);
+        assert_eq!(all.last(), Some(&sc));
     }
 
     #[test]

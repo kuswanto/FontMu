@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 pub struct LibraryDb {
     conn: Connection,
@@ -75,6 +75,44 @@ impl LibraryDb {
                     .execute_batch("ALTER TABLE watched_folders ADD COLUMN bookmark BLOB;")?;
             }
             self.conn.execute_batch("PRAGMA user_version = 3;")?;
+        }
+        if version < 4 {
+            // Default smart collections. Seeded once (new installs and upgrades); from then on
+            // they are ordinary rows the user can edit, rename or delete for good.
+            self.conn.execute_batch("BEGIN;")?;
+            let seeded = self
+                .seed_default_smart_collections()
+                .and_then(|_| Ok(self.conn.execute_batch("PRAGMA user_version = 4;")?));
+            match seeded {
+                Ok(()) => self.conn.execute_batch("COMMIT;")?,
+                Err(e) => {
+                    let _ = self.conn.execute_batch("ROLLBACK;");
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn seed_default_smart_collections(&self) -> CoreResult<()> {
+        use crate::models::{SmartField, SmartOp};
+        let defaults = [
+            ("Active", SmartField::Status, "active"),
+            ("Inactive", SmartField::Status, "inactive"),
+            ("Variable Fonts", SmartField::Kind, "variable"),
+            ("Fixed Width", SmartField::Kind, "fixed_width"),
+        ];
+        for (name, field, value) in defaults {
+            self.insert_smart_collection(&SmartCollection {
+                id: Uuid::new_v4(),
+                name: name.into(),
+                match_all: true,
+                rules: vec![SmartRule {
+                    field,
+                    op: SmartOp::Is,
+                    value: value.into(),
+                }],
+            })?;
         }
         Ok(())
     }
@@ -513,6 +551,7 @@ mod tests {
     fn smart_collections_round_trip() {
         use crate::models::{SmartField, SmartOp};
         let db = LibraryDb::open_in_memory().unwrap();
+        let defaults = db.smart_collections().unwrap();
         let mut sc = SmartCollection {
             id: Uuid::new_v4(),
             name: "Mono".into(),
@@ -532,9 +571,11 @@ mod tests {
             value: "500".into(),
         });
         db.update_smart_collection(&sc).unwrap();
-        assert_eq!(db.smart_collections().unwrap(), vec![sc.clone()]);
+        let mut expected = defaults.clone();
+        expected.push(sc.clone());
+        assert_eq!(db.smart_collections().unwrap(), expected);
         db.delete_smart_collection(sc.id).unwrap();
-        assert!(db.smart_collections().unwrap().is_empty());
+        assert_eq!(db.smart_collections().unwrap(), defaults);
         assert!(db.update_smart_collection(&sc).is_err());
     }
 
@@ -547,7 +588,20 @@ mod tests {
         db.insert_collection(&Collection::new_manual("Kept")).unwrap();
         db.migrate().unwrap();
         assert_eq!(db.collections().unwrap().len(), 1);
-        assert!(db.smart_collections().unwrap().is_empty());
+        assert_eq!(db.smart_collections().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn default_smart_collections_are_seeded_once() {
+        let db = LibraryDb::open_in_memory().unwrap();
+        let names: Vec<String> = db.smart_collections().unwrap().into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["Active", "Inactive", "Variable Fonts", "Fixed Width"]);
+
+        // Deleting one is permanent: reopening (re-running migrate) must not bring it back.
+        let first = db.smart_collections().unwrap()[0].id;
+        db.delete_smart_collection(first).unwrap();
+        db.migrate().unwrap();
+        assert_eq!(db.smart_collections().unwrap().len(), 3);
     }
 
     #[test]
